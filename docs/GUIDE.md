@@ -4,6 +4,8 @@
 
 Needs UE4SS 3.0.1 for FF7 Rebirth.
 
+The Materia & Equipment row and page use RebirthUI 1.2.9 (MIT), built in: github.com/CaitGPT/RebirthUI, tag v1.2.9. Nothing extra to install.
+
 1. Copy the `MateriaLoadoutsNative` and `MateriaLoadouts` folders into `End/Binaries/Win64/ue4ss/Mods/`.
 2. In `mods.txt` in that folder, add these two lines above the `Keybinds` line, in this order:
 

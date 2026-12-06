@@ -8,8 +8,9 @@ param(
 #   python             a Python that can run the interface script below
 #   ue4ssWork          a folder with official-ue4ss-v3.0.1\ (RE-UE4SS template, UEPseudo, header deps) and BenchSlot2OfficialNoOp\UE4SS.lib
 #   telemetryExporter  a folder with Prepare-InstalledUe4ssInterface.py, which extracts the installed build's mod interface
-#   rebirthUi          optional: the RebirthUI framework checkout this mod carries a copy of (default
-#                      Documents\FFVII-Rebirth-UI-Framework); its commit is printed with the build
+#   rebirthUi          optional: a checkout of https://github.com/CaitGPT/RebirthUI at the tag this mod carries
+#                      (v1.2.9, matching RUI_LIB_PATCH in CMakeLists.txt; default Documents\RebirthUI); the build
+#                      prints its tag and warns when it is anything else
 # The output is build\native\Release\main.dll, which the release puts in ue4ss\MateriaLoadoutsNative\dlls\.
 $ErrorActionPreference = 'Stop'
 $configPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'tools\build-config.local.json'
@@ -19,11 +20,13 @@ $work = $config.ue4ssWork
 $sourceRoot = "$work\official-ue4ss-v3.0.1\UE4SSCPPTemplate\RE-UE4SS"
 New-Item -ItemType Directory -Force $BuildDirectory | Out-Null
 $interfaceRoot = Join-Path $BuildDirectory 'installed-interface'
-$rui = if ($config.PSObject.Properties.Name -contains 'rebirthUi') { $config.rebirthUi } else { Join-Path $env:USERPROFILE 'Documents\FFVII-Rebirth-UI-Framework' }
+$rui = if ($config.PSObject.Properties.Name -contains 'rebirthUi') { $config.rebirthUi } else { Join-Path $env:USERPROFILE 'Documents\RebirthUI' }
 if (-not (Test-Path -LiteralPath (Join-Path $rui 'include\rebirth_ui.h'))) { throw "RebirthUI not found at $rui (set rebirthUi in $configPath)" }
 $ruiCommit = & git -C $rui rev-parse --short HEAD
 $ruiDirty = & git -C $rui status --porcelain
-Write-Host "RebirthUI: $rui at $ruiCommit$(if ($ruiDirty) { ' (uncommitted changes)' })"
+$ruiTag = & git -C $rui describe --tags --exact-match 2>$null
+Write-Host "RebirthUI: $rui at $ruiCommit $(if ($ruiTag) { $ruiTag } else { '(no tag)' })$(if ($ruiDirty) { ' (uncommitted changes)' })"
+if ($ruiTag -ne 'v1.2.9' -or $ruiDirty) { Write-Warning 'RebirthUI is not a clean v1.2.9 checkout: fine for development, not for a release.' }
 & $config.python (Join-Path $config.telemetryExporter 'Prepare-InstalledUe4ssInterface.py') $sourceRoot $interfaceRoot
 if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the pinned installed-build interface.' }
 & $config.cmake -S $Source -B $BuildDirectory -G 'Visual Studio 17 2022' -A x64 `

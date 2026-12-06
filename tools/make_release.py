@@ -7,7 +7,7 @@ is published. Prints the zip's hash and contents.
 the last game turn tested), so a zip never holds untested code.
 
 Contents: the native helper (End/Binaries/Win64/ue4ss/Mods/MateriaLoadoutsNative/dlls/main.dll), the Lua scripts
-(.../Mods/MateriaLoadouts/Scripts/*.lua, no dev files), README, LICENSE and CHANGELOG. The player adds the two mods.txt
+(.../Mods/MateriaLoadouts/Scripts/*.lua, no dev files), README, LICENSE, RebirthUI's LICENSE and CHANGELOG. The player adds the two mods.txt
 lines (README).
 """
 from __future__ import annotations
@@ -49,6 +49,7 @@ def main() -> int:
             z.write(src, arc)
         z.writestr("README-MateriaLoadouts.txt", readme)
         z.write(ROOT / "LICENSE", "LICENSE-MateriaLoadouts.txt")
+        z.write(ROOT / "third_party" / "RebirthUI" / "LICENSE", "LICENSE-RebirthUI.txt")
         z.write(ROOT / "CHANGELOG.md", "CHANGELOG-MateriaLoadouts.md")
     print(out, out.stat().st_size, digest(out))
     with zipfile.ZipFile(out) as z:

@@ -3,8 +3,8 @@ cmake_minimum_required(VERSION 3.22)
 set(TARGET MateriaLoadoutsNative)
 project(${TARGET} LANGUAGES CXX)
 
-# RebirthUI: this mod's own copy of the framework library (RUI_ROOT, the framework checkout; Build.ps1), as library
-# version 1.2.9 (framework page-fixes-9 fa336aa, on 97ee06a and acdcb2c: the empty socket's cursor ring whichever way
+# RebirthUI: this mod's own copy of the framework library (RUI_ROOT, a checkout of github.com/CaitGPT/RebirthUI at
+# tag v1.2.9; Build.ps1), as library version 1.2.9 (the empty socket's cursor ring whichever way
 # the cursor arrives, from the socket's own Blueprint hover/unhover events, and the socket's button made unfocusable so
 # Up after a game list keeps the row lit, so this copy wins the election over an
 # older copy another mod carries; release DLL for 1.0.0), built with the DLL CRT.

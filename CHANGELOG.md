@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.0.0 (unreleased)
+## 1.0.1 (packaging only)
+
+- The zip carries RebirthUI's MIT notice (`LICENSE-RebirthUI.txt`): the native helper includes RebirthUI 1.2.9's code.
+- The guide names RebirthUI 1.2.9 and its repository. Nothing extra to install.
+- `main.dll` and the Lua scripts are byte-identical to 1.0.0.
+
+## 1.0.0 (2026-12-06)
 
 First version.
 

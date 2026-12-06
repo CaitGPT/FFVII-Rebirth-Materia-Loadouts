@@ -29,6 +29,9 @@ our test harness; the channel owner set the design and the scope.
 
 Needs UE4SS 3.0.1 for FF7 Rebirth (the native part is built for that version).
 
+The Materia & Equipment row and page use [RebirthUI](https://github.com/CaitGPT/RebirthUI) 1.2.9 (MIT), built in:
+tag [v1.2.9](https://github.com/CaitGPT/RebirthUI/tree/v1.2.9). Nothing extra to install.
+
 1. Extract the release zip into your game folder (the one that contains `End`). It places the `MateriaLoadoutsNative`
    and `MateriaLoadouts` folders in `End/Binaries/Win64/ue4ss/Mods/`.
 2. In `mods.txt` in that folder, add `MateriaLoadoutsNative : 1` and then `MateriaLoadouts : 1`, above the
@@ -51,14 +54,17 @@ Saves made with the mod load fine after removing it: the mod only moves equipmen
 ## Tests
 
 `python -m pip install lupa`, then `python tests/run_tests.py` (the planner, share codes, the page and the store, on
-real save data). The native part is C++ in `native/`; `native/Build.ps1` builds it against the UE4SS 3.0.1 sources.
+real save data). The native part is C++ in `native/`; `native/Build.ps1` builds it against the UE4SS 3.0.1 sources and a
+RebirthUI checkout at tag v1.2.9.
 
 ## Credits
 
 - UE4SS, FModel and the OpenFF7R community
+- [RebirthUI](https://github.com/CaitGPT/RebirthUI) (MIT), which draws the row and page
 
 This repository contains no game files.
 
 ## Licence
 
-MIT (see `LICENSE`).
+MIT (see `LICENSE`). The native helper includes RebirthUI's code under its MIT licence
+([`third_party/RebirthUI/LICENSE`](third_party/RebirthUI/LICENSE); `LICENSE-RebirthUI.txt` in the release zip).
