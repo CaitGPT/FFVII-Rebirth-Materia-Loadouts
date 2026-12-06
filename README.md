@@ -19,6 +19,8 @@ accessory, for one character or several. Share a setup with another player as a 
 We built this mod with Claude (Opus 5.5, in Claude Code), which also tested every build in the running game through
 our test harness; the channel owner set the design and the scope.
 
+- Download: [Nexus Mods](https://www.nexusmods.com/finalfantasy7rebirth/mods/2586), or the zip on the [Releases](https://github.com/CaitGPT/FFVII-Rebirth-Materia-Loadouts/releases) page.
+- Videos: [the mod in action](https://www.youtube.com/watch?v=J1052IbGdRA) and [how we built it](https://www.youtube.com/watch?v=0l4mrpdNKr0).
 - How to install and use it: [docs/GUIDE.md](docs/GUIDE.md).
 - How it works, what was tested and the limits: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
 - How we built it, dead ends included: [docs/HOW-WE-BUILT-IT.md](docs/HOW-WE-BUILT-IT.md).
