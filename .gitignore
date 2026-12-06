@@ -1,0 +1,8 @@
+build/
+tools/build-config.local.json
+*.local.json
+__pycache__/
+*.pyc
+ue4ss/MateriaLoadouts/dev.txt
+ue4ss/MateriaLoadouts/dev-eval.lua
+builds/

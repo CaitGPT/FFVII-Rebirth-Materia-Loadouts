@@ -1,0 +1,23 @@
+# Changelog
+
+## 1.0.0 (unreleased)
+
+First version.
+
+- A **Loadouts** row in Materia & Equipment names the loadout the character has on (or None) and opens a page in
+  the game's item list: four slots per character and six team slots.
+- Save, apply (with a preview), apply to another character, rename, overwrite, delete.
+- Materia (sockets and the Summon slot), weapon with its weapon skills, armour and accessory, for one character or
+  several.
+- Names from a list: the character's name, then Final Fantasy job names ("Cloud: Paladin").
+- Share codes: copy a loadout as text, paste it into an empty slot; it is matched to your own Materia and gear.
+- Materia that don't fit their own weapon or armour fill empty sockets on the character's other gear, except
+  Elemental and the Materia linked with it (its effect changes between weapon and armour).
+- Linked pairs that do something together (Magnify + Fire) are kept together and shown joined with "+"; a pair
+  that does nothing together (HP Up and Fire) is listed apart and can be split.
+- Uses the game's own functions to move equipment (gear, Materia sockets, the Summon slot and weapon skills), so stats update as
+  they do in the game's own menu; saves made with the mod load without it.
+- After an Apply the page's Attributes panel shows the new stats straight away.
+- If another mod also adds a row to Materia & Equipment, the Loadouts row comes after it (the list scrolls when it
+  has more rows than fit).
+- Tested on the Epic Games and Steam versions 1.005 (Windows).
