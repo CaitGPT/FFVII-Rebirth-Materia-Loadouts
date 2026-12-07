@@ -35,6 +35,12 @@ at a weapon level set by the weapon's upgrade tree. The rule matches every weapo
    the game's own skill map).
 3. It reads the state back and compares it with the plan.
 
+The helper carries no addresses. At start-up it asks the address map library for each of these functions by name
+(`native/src/sites.hpp`) and checks its code with short patterns, including the offsets the helper relies on (the
+transaction's header and member array, the party manager, the refresh request's flag, the record set byte). The
+skill map comes from the game's key lookup, and the loader's thread slot (below) from the map, checked against the
+code that reads it. If anything is not as expected, the helper stays off and says why.
+
 Raw writes to the save block were tried first and abandoned: they land, but the game's refresh is incremental, so
 effects of removed Materia stayed counted (turn 1). The same happened later with the Summon slot (an Odin removed by
 a raw write kept its stat bonuses until a reload, turn 14); turning on the refresh flag the game's Summon removal uses

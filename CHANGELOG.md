@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.2
+
+- **Native helper: game code found by name.** The helper now finds the 22 game functions it calls, the game's skill
+  map and the loader's thread slot by name, through the address map library, and checks their code, instead of a
+  table of addresses for the two 1.005 builds. Checked offline on the five older Steam builds from January 2025 to
+  November 2025, Steam 1.005 and Epic 1.005: found on each, and on both 1.005 builds the same addresses as 1.0.1. Tested in the game on Epic and Steam 1.005
+  (the row, a page, Save and Apply).
+- **RebirthUI 1.3.1**, which draws the row and page, replaces 1.2.9: it too finds the game's code by name on any
+  build, so the Loadouts row is no longer limited to the 1.005 builds. The zip's `LICENSE-RebirthUI.txt` is unchanged.
+
 ## 1.0.1 (packaging only)
 
 - The zip carries RebirthUI's MIT notice (`LICENSE-RebirthUI.txt`): the native helper includes RebirthUI 1.2.9's code.

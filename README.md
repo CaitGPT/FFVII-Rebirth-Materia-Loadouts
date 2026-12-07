@@ -29,8 +29,8 @@ our test harness; the channel owner set the design and the scope.
 
 Needs UE4SS 3.0.1 for FF7 Rebirth (the native part is built for that version).
 
-The Materia & Equipment row and page use [RebirthUI](https://github.com/CaitGPT/RebirthUI) 1.2.9 (MIT), built in:
-tag [v1.2.9](https://github.com/CaitGPT/RebirthUI/tree/v1.2.9). Nothing extra to install.
+The Materia & Equipment row and page use [RebirthUI](https://github.com/CaitGPT/RebirthUI) 1.3.1 (MIT), built in:
+tag [v1.3.1](https://github.com/CaitGPT/RebirthUI/tree/v1.3.1). Nothing extra to install.
 
 1. Extract the release zip into your game folder (the one that contains `End`). It places the `MateriaLoadoutsNative`
    and `MateriaLoadouts` folders in `End/Binaries/Win64/ue4ss/Mods/`.
@@ -55,7 +55,10 @@ Saves made with the mod load fine after removing it: the mod only moves equipmen
 
 `python -m pip install lupa`, then `python tests/run_tests.py` (the planner, share codes, the page and the store, on
 real save data). The native part is C++ in `native/`; `native/Build.ps1` builds it against the UE4SS 3.0.1 sources and a
-RebirthUI checkout at tag v1.2.9.
+RebirthUI checkout at tag v1.3.1. The helper finds the game code it calls by name, through the address map library
+(`native/third_party/rebirth_addr`, MIT), with no table of addresses (`native/src/sites.hpp`).
+`native/Build.ps1 -TestsOnly -GameExe <ff7rebirth_.exe> [more]` runs that search on exe files offline (no UE4SS or
+RebirthUI needed): on the two 1.005 builds it must find exactly the addresses 1.0.1 carried.
 
 ## Credits
 
