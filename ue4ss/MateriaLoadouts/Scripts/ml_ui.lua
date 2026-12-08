@@ -11,6 +11,8 @@
 -- handler). Everything here therefore runs on the game thread, inside the game's own call, and a callback that needs
 -- an answer (Back, a press, the page opening) finds it when the ring returns.
 local M = {}
+local ml_text = require("ml_text")
+local game_lang = require("game_lang")
 
 M.BELL = -0x4D4C4B
 M.BELL_HOOK = "/Script/EndGame.EndEquipWindow:OnMemberListPressedItem"
@@ -19,8 +21,7 @@ local HANDLED, CLOSE = 1, 2
 
 -- The row names the loadout the character has on, as the other rows name the weapon, armour and accessory (owner,
 -- decision 1, 2026-12-03); with none on, a neutral word (decision 10). Long names are cut with "..." at the width the
--- game's own longest item names take in this row.
-M.NO_LOADOUT = "None"
+-- game's own longest item names take in this row: 26 Latin letters, 13 Japanese characters (game_lang.cut, "…").
 M.MAX_ROW_CHARS = 26
 
 -- The item list's own key actions that don't belong on the page (turn 13: the game's X toggled its "Deprioritize
@@ -70,9 +71,16 @@ end
 
 -- The row ------------------------------------------------------------------------------------------------------------
 function M.row_label(name)
-    if not name or name == "" then return M.NO_LOADOUT end
-    if #name > M.MAX_ROW_CHARS then name = name:sub(1, M.MAX_ROW_CHARS - 3):gsub("%s+$", "") .. "..." end
-    return name
+    if not name or name == "" then return ml_text.t("row_none") end
+    if not name:find("[\128-\255]") then
+        if #name > M.MAX_ROW_CHARS then name = name:sub(1, M.MAX_ROW_CHARS - 3):gsub("%s+$", "") .. "..." end
+        return name
+    end
+    -- not plain ASCII: by width, at a whole character
+    if game_lang.width(name) <= M.MAX_ROW_CHARS then return name end
+    local cut = game_lang.cut(name, M.MAX_ROW_CHARS - 1, "")
+    while cut:sub(-1) == " " or cut:sub(-3) == "\227\128\128" do cut = cut:sub(1, cut:sub(-1) == " " and -2 or -4) end
+    return cut .. "…"
 end
 
 -- What the character wears, as a number (the helper's MateriaLoadoutsNativeMemberPrint: a few dozen reads); nil when
@@ -116,6 +124,7 @@ function M.update_row(pos, m)
         local ok, name = pcall(function() return M.controller:equipped(m) end)
         text = M.row_label(ok and name or nil)
         M.row_names[m], M.row_prints[m] = text, print_now
+        M.remember_language()
         local ms = (os.clock() - t0) * 1000
         if ms > 8 or not ok then log(string.format("row: %s for member %d (%.1f ms)%s", text, m, ms, ok and "" or (" failed: " .. tostring(name)))) end
     end
@@ -126,11 +135,10 @@ end
 -- The loadout's entry on the gear chain, after weapon, armour and accessory (and any outfit another mod adds): the
 -- row's name, or "No loadout" (the chain has no title beside it). Sent only when it changes for that place: each send
 -- makes the framework repaint the chain.
-M.CHAIN_NONE = "No loadout"
 M.chain_sent = {}
 function M.update_chain(pos, text)
     if not (MateriaLoadoutsNativeUiChain and pos) then return end
-    local line = (text == M.NO_LOADOUT) and M.CHAIN_NONE or text
+    local line = (text == ml_text.t("row_none")) and ml_text.t("chain_none") or text
     if M.chain_sent[pos] == line then return end
     local ok, r = pcall(MateriaLoadoutsNativeUiChain, pos, line)
     if ok and r == 0 then
@@ -163,7 +171,9 @@ function M.listed_members()
 end
 
 -- The page -----------------------------------------------------------------------------------------------------------
-local function clean(s) return (tostring(s or ""):gsub("%c", " ")) end
+-- ASCII control characters only: %c follows the C library's locale, which on Windows can take bytes inside Japanese
+-- characters (ml_store.clean_name).
+local function clean(s) return (tostring(s or ""):gsub("[\0-\31\127]", " ")) end
 
 function M.row_icon(row, level)
     if level == "slots" then
@@ -188,6 +198,11 @@ end
 M.INFO_MAX_BYTES = 760
 function M.cut(s, n)
     if #s <= n then return s end
+    -- other languages: characters (RebirthUI keeps 768 of them; a Japanese one is 3 bytes)
+    if not ml_text.english() then
+        if game_lang.len(s) <= n then return s end
+        return game_lang.sub(s, 1, n) .. "…"
+    end
     local i = n
     while i > 0 and (s:byte(i + 1) or 0) >= 0x80 and (s:byte(i + 1) or 0) < 0xC0 do i = i - 1 end
     return s:sub(1, i) .. "…"
@@ -344,6 +359,21 @@ function M.closed()
     M.update_row(p.pos or p.member, p.member)
 end
 
+-- The row's header goes to RebirthUI once, at start (M.start), before the game can say which language its text is in
+-- (UE4SS starts Lua mods off the game thread, early). So the header follows the language the game answered last time,
+-- kept in the mod's folder in %LOCALAPPDATA%: after a language change the header follows from the next start. The
+-- file is written only when the language differs from it (never for an English game without one).
+function M.remember_language()
+    if M.language_checked or not M.ctx then return end
+    local lang = ml_text.known_language()
+    if not lang then return end
+    M.language_checked = true
+    if lang == (M.ctx.remembered_language or "en") then return end
+    if M.ctx.save_language then M.ctx.save_language(lang) end
+    log("text language " .. lang .. " (last start: " .. tostring(M.ctx.remembered_language or "en") ..
+        "): the Loadouts row's header follows from the next start")
+end
+
 -- The events since the last ring, oldest first ("seq\31kind\31a\31b", split by \30). Events that come while these
 -- are handled (the page's on_close after a close) are taken in the next round.
 function M.handle(seq, kind, a)
@@ -418,7 +448,7 @@ function M.start(ctx)
     end
     -- the row exists only now that something answers it
     local version
-    status, version = MateriaLoadoutsNativeUiStart()
+    status, version = MateriaLoadoutsNativeUiStart(ml_text.header_for(ctx.remembered_language))
     if status ~= "ok" then log("Loadouts row off: " .. tostring(status)); return end
     log("Loadouts row on (RebirthUI " .. tostring(version) .. ")")
 end

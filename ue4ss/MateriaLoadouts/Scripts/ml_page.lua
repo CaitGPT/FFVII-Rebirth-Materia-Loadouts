@@ -4,6 +4,9 @@
 --
 -- names = { member = fn(index) -> name, item = fn(item key) -> name } (in game: the game's own text lookup).
 local store_lib = require("ml_store")
+local ml_text = require("ml_text")
+local T = ml_text.t
+local game_lang = ml_text.lang
 
 local M = {}
 
@@ -15,7 +18,8 @@ local PART_ORDER = { "materia", "weapon", "armor", "accessory" }
 -- in the series' usual English spellings, alphabetical so a pad scrolls to one quickly. With a character name the
 -- longest is "Cait Sith: Mystic Knight" (24 characters), inside the overview row's 26. Also the game's harder fights
 -- (owner, 2026-12-05: "add Brutal, Legendary and Simulator to the word choices for loadout names so Cloud: Legendary
--- is possible"), in the same alphabetical list; with the character's name, 40 suggestions, the list's limit.
+-- is possible"), in the same alphabetical list; with the character's name, 40 suggestions, the list's limit. Other
+-- languages: ml_text.job (the usual Japanese job names, the game's words for the fight tiers), in this order.
 M.NAME_WORDS = { "Arcanist", "Archer", "Bard", "Beastmaster", "Berserker", "Black Mage", "Blue Mage", "Brutal",
                  "Chemist", "Dancer", "Dark Knight", "Dragoon", "Fighter", "Freelancer", "Geomancer", "Gladiator",
                  "Gunner", "Knight", "Legendary", "Machinist", "Mime", "Monk", "Mystic Knight", "Ninja", "Onion Knight",
@@ -25,9 +29,9 @@ M.MAX_SUGGESTIONS = 40
 
 -- Boss names for Rename (owner, 2026-12-04: "include in the list of names particular bosses ... to help people organize
 -- their loadouts"; chapters dropped by the owner). The story bosses, in story order, from Boss Rematch's list
--- (FFVII-Rebirth-Story-Rematch data/bosses.json), without its places in brackets, each fight once. English only: the
--- game's text for boss names isn't looked up yet. With a character in front the longest, "Cait Sith: Crimson Mare
--- Mk. II", is 30 characters, inside a name's 32.
+-- (FFVII-Rebirth-Story-Rematch data/bosses.json), without its places in brackets, each fight once. English as written;
+-- other languages get the game's enemy names (ml_text.boss). With a character in front the longest, "Cait Sith:
+-- Crimson Mare Mk. II", is 30 characters, inside a name's 32 (Japanese: "ケット・シー：ルーファウス＆ダークネイション", 22).
 M.BOSS_NAMES = { "Materia Guardian", "Midgardsormr", "Rude and Elena", "Mythril Golem", "Terror of the Deep", "Roche",
                  "Jenova Emergent", "Grasptropod", "Custom Valkyrie", "Gigatrice", "Dyne", "Anuran Suppressor",
                  "Specimen H1024", "Crimson Mare Mk. II", "Gi Nattak", "Forgotten Specimen", "Galian Beast", "Abzu",
@@ -35,10 +39,10 @@ M.BOSS_NAMES = { "Materia Guardian", "Midgardsormr", "Rude and Elena", "Mythril 
                  "Jenova Lifeclinger", "Sephiroth Reborn" }
 
 local function members_text(loadout, names)
-    if #loadout.entries >= 7 then return "Everyone" end
+    if #loadout.entries >= 7 then return T("everyone") end
     local list = {}
     for _, e in ipairs(loadout.entries) do list[#list + 1] = names.member(e.member) end
-    return table.concat(list, ", ")
+    return table.concat(list, T("names_sep"))
 end
 
 local function parts_text(loadout)
@@ -66,39 +70,31 @@ function M.rows(store, m, names)
             r.shared = l.kind == "kinds"
             r.detail = members_text(l, names) .. " — " .. parts_text(l) .. (r.shared and " (shared code)" or "")
         else
-            r.title = row.team and "Empty team slot" or "Empty slot"
-            r.detail = row.team and "Team loadout: two or more characters" or ("Loadout for " .. names.member(m))
+            r.title = row.team and T("empty_team") or T("empty_slot")
+            r.detail = row.team and T("team_detail") or T("member_detail", { name = names.member(m) })
         end
         out[#out + 1] = r
     end
     return out
 end
 
--- What each action does, for the info panel while it's selected.
-M.ACTION_INFO = {
-    save = "Saves this character's Materia, weapon (with its weapon skills), armour and accessory in this slot.",
-    save_team = "Saves the setup of everyone available, or of the characters you choose, in this team slot.",
-    paste = "Reads a loadout code from the clipboard and shows what it would change before anything happens.",
-    apply_to = "Puts this loadout on another character. Materia, armour and accessory carry over; a weapon only to " ..
-               "someone who can use it.",
-    share = "Copies a code for this loadout to the clipboard. Anyone with this mod can paste it into a slot.",
-    overwrite = "Replaces this loadout with the current setup, keeping its name.",
-    rename = "Picks a new name for this loadout.",
-    delete = "Deletes this loadout. Your equipment doesn't change.",
-}
+-- What each action does, for the info panel while it's selected (ml_text: info_<action>).
+M.ACTION_INFO = setmetatable({}, { __index = function(_, id)
+    if ml_text.WORDS["info_" .. id] then return T("info_" .. id) end
+end })
 
 -- What pressing a row offers, in order: { id, label }. One word each (owner, 2026-12-04: "apply, transfer, share,
 -- overwrite, rename, or delete"); the info panel says what each does.
 function M.actions(row, names, m)
     if not row.filled then
-        return { { id = "save", label = "Save" }, { id = "paste", label = "Paste" } }
+        return { { id = "save", label = T("save") }, { id = "paste", label = T("paste") } }
     end
-    local list = { { id = "apply", label = "Apply" } }
-    if not row.team then list[#list + 1] = { id = "apply_to", label = "Transfer" } end
-    list[#list + 1] = { id = "share", label = "Share" }
-    list[#list + 1] = { id = "overwrite", label = "Overwrite" }
-    list[#list + 1] = { id = "rename", label = "Rename" }
-    list[#list + 1] = { id = "delete", label = "Delete" }
+    local list = { { id = "apply", label = T("apply") } }
+    if not row.team then list[#list + 1] = { id = "apply_to", label = T("transfer") } end
+    list[#list + 1] = { id = "share", label = T("share") }
+    list[#list + 1] = { id = "overwrite", label = T("overwrite") }
+    list[#list + 1] = { id = "rename", label = T("rename") }
+    list[#list + 1] = { id = "delete", label = T("delete") }
     return list
 end
 
@@ -109,8 +105,8 @@ function M.save_choices(slot, state, names)
     if m ~= nil then return { { id = "member", label = names.member(m), members = { m } } } end
     local open = {}
     for i = 0, 6 do if state.members[i] and state.members[i].open then open[#open + 1] = i end end
-    return { { id = "everyone", label = "Everyone available", members = open },
-             { id = "pick", label = "Choose characters", members = nil } }
+    return { { id = "everyone", label = T("everyone_available"), members = open },
+             { id = "pick", label = T("choose"), members = nil } }
 end
 
 -- Name suggestions for a pad: the characters in it, each build word, then numbered (never one already used).
@@ -124,7 +120,10 @@ function M.name_suggestions(store, loadout, names, m)
     end
     local lead = names.member(m or loadout.entries[1].member)
     add(#loadout.entries == 1 and lead or members_text(loadout, names))
-    for _, word in ipairs(M.NAME_WORDS) do add(#loadout.entries == 1 and (lead .. ": " .. word) or word) end
+    for _, word in ipairs(M.NAME_WORDS) do
+        word = ml_text.job(word)
+        add(#loadout.entries == 1 and T("name_with", { lead = lead, word = word }) or word)
+    end
     -- the characters' own name first, then the jobs; the list scrolls (its cells are made only for the rows shown)
     while #list > M.MAX_SUGGESTIONS do table.remove(list) end
     return list
@@ -135,7 +134,8 @@ function M.boss_suggestions(store, loadout, names, m)
     local list, seen = {}, {}
     local lead = #loadout.entries == 1 and names.member(m or loadout.entries[1].member) or nil
     for _, boss in ipairs(M.BOSS_NAMES) do
-        local n = store_lib.clean_name(lead and (lead .. ": " .. boss) or boss)
+        boss = ml_text.boss(boss)
+        local n = store_lib.clean_name(lead and T("name_with", { lead = lead, word = boss }) or boss)
         if not seen[n] then seen[n] = true; list[#list + 1] = store_lib.next_name(store, n) end
     end
     return list
@@ -148,7 +148,7 @@ function M.paste_targets(slot, loadout, names)
     if m == false then return nil, "no such slot" end
     if m ~= nil then
         if #loadout.entries ~= 1 then
-            return nil, "This code has " .. #loadout.entries .. " characters. Paste it into a team slot."
+            return nil, T("code_members", { n = #loadout.entries })
         end
         return { targets = { m } }
     end
@@ -169,10 +169,10 @@ local function stars(level) return level and (tostring(level) .. M.STAR) or "" e
 M.stars = stars
 
 local function copy_name(state, id, names)
-    if not id or id <= 0 then return "(empty)" end
+    if not id or id <= 0 then return T("empty_copy") end
     local c = state.copies[id]
     if not c then return "?" end
-    return materia_name(names, c.item) .. " " .. stars(c.level)
+    return T("materia_level", { name = materia_name(names, c.item), level = stars(c.level) })
 end
 
 -- One gear row's Materia in socket order, a linked pair joined with " + " (owner, 2026-12-05, the game's bar between
@@ -185,14 +185,14 @@ local function row_text(label, linked)
         local a = label(slot)
         local b = slot % 2 == 1 and label(slot + 1) or nil
         if a and b and linked((slot - 1) // 2) then
-            parts[#parts + 1] = a .. " + " .. b
+            parts[#parts + 1] = T("pair", { a = a, b = b })
             slot = slot + 2
         else
             if a then parts[#parts + 1] = a end
             slot = slot + 1
         end
     end
-    return #parts > 0 and table.concat(parts, ", ") or "none"
+    return #parts > 0 and table.concat(parts, T("list_sep")) or T("none")
 end
 M.row_text = row_text
 -- " + " only for a pair that does something together (owner, 2026-12-06: "that should only be the case when the
@@ -203,11 +203,17 @@ local function works_together(x_item, y_item)
 end
 M.works_together = works_together
 local function gear_name(state, part, id, names)
-    if not id or id <= 0 then return "(none)" end
+    if not id or id <= 0 then return T("no_gear") end
     local item = part == "weapon" and (state.weapons[id] and state.weapons[id].item) or (state.gear[id] and state.gear[id].item)
     return item and names.item(item) or "?"
 end
-local ROW_WORD = { weapon = "Weapon", armor = "Armour", accessory = "Accessory", summon = "Summon" }
+local ROW_WORD = setmetatable({}, { __index = function(_, row)
+    local name = ({ weapon = "weapon", armor = "armour", accessory = "accessory", summon = "summon" })[row]
+    return name and T(name)
+end })
+-- "weapon" or "armour" in a sentence, and "Cloud's weapon".
+local function gear_word(row) return T(row == "armor" and "armour_lc" or "weapon_lc") end
+M.gear_word = gear_word
 
 -- The preview: what changes, per character, then what's taken, returned, missing or different. Returns
 -- { lines = { { text, indent } }, choice = bool (the player must agree to apply only part), confirm = label }.
@@ -217,9 +223,9 @@ function M.preview(state, plan, report, names, opts)
     local function add(text, indent) lines[#lines + 1] = { text = text, indent = indent or 0 } end
     report = report or { missing = {}, lower = {}, unplaced = {}, notes = {} }
     if not plan.ok then
-        add("This loadout can't be applied:")
+        add(T("cant_apply"))
         for _, r in ipairs(plan.refusals) do add(r, 1) end
-        add("Nothing was changed.")
+        add(T("nothing_changed"))
         return { lines = lines, choice = false, confirm = nil }
     end
     -- Per character: gear changes one per line, then the Materia each changed gear row will hold, in socket order with
@@ -233,8 +239,8 @@ function M.preview(state, plan, report, names, opts)
     for _, c in ipairs(plan.changes) do
         local b = slot_of(c.member)
         if c.slot == nil then
-            b.gear[#b.gear + 1] = ROW_WORD[c.row] .. ": " .. gear_name(state, c.row, c.old, names) .. " → " ..
-                                  gear_name(state, c.row, c.new, names)
+            b.gear[#b.gear + 1] = T("part_line", { part = ROW_WORD[c.row], text = T("change", {
+                old = gear_name(state, c.row, c.old, names), new = gear_name(state, c.row, c.new, names) }) })
         else
             b.rows[c.row] = true
             if c.old and c.old > 0 and not (c.new and c.new > 0) then b.out = (b.out or 0) + 1 end
@@ -266,7 +272,7 @@ function M.preview(state, plan, report, names, opts)
         for _, g in ipairs(b.gear) do add(g, 1) end
         -- Someone the loadout only takes from: a count, as before (their rows would repeat "Taken from" below).
         local only_loses = plan.rewritten and not plan.rewritten[m] and not b.incoming
-        if only_loses then add("Materia: " .. (b.out or 0) .. " removed", 1) end
+        if only_loses then add(T("materia_removed", { n = b.out or 0 }), 1) end
         for _, row in ipairs({ "weapon", "armor" }) do
             if b.rows[row] and not only_loses then
                 local t = sockets_after(m)[row]
@@ -275,36 +281,37 @@ function M.preview(state, plan, report, names, opts)
                 for slot = drawn + 1, 8 do
                     local id = t[slot]
                     if id and id > 0 then
-                        kept_hidden[#kept_hidden + 1] = copy_name(state, id, names) .. " stays in a socket " ..
-                            names.member(m) .. "'s " .. (row == "armor" and "armour" or "weapon") .. " doesn't show."
+                        kept_hidden[#kept_hidden + 1] = T("kept_hidden", { materia = copy_name(state, id, names),
+                            who = names.member(m), gear = gear_word(row) })
                     end
                 end
-                add(ROW_WORD[row] .. " Materia: " .. row_text(function(slot)
+                add(T("row_materia", { part = ROW_WORD[row], text = row_text(function(slot)
                     local id = t[slot]
                     return slot <= drawn and id and id > 0 and copy_name(state, id, names) or nil
                 end, function(k)
                     if not (layout and layout.linked[k] and 2 * k + 2 <= layout.count) then return false end
                     local a, b = state.copies[t[2 * k + 1] or -1], state.copies[t[2 * k + 2] or -1]
                     return works_together(a and a.item, b and b.item)
-                end), 1)
+                end) }), 1)
             end
         end
         -- The Summon slot names what it held as well (audit of rui3: a summon went back to the inventory and no line
         -- said so): "Summon: Ifrit 2★ → none, back to your inventory".
         if b.rows.summon and not only_loses then
             local old, id = state.members[m].summon or -1, sockets_after(m).summon
-            local new = id and id > 0 and copy_name(state, id, names) or "none"
-            local text = "Summon: " .. (old > 0 and (copy_name(state, old, names) .. " → ") or "") .. new
+            local new = id and id > 0 and copy_name(state, id, names) or T("none")
+            local line = T("part_line", { part = ROW_WORD.summon,
+                text = old > 0 and T("change", { old = copy_name(state, old, names), new = new }) or new })
             if old > 0 and not (id and id > 0) then
                 local home = true
                 for _, w in ipairs(plan.writes.summons) do if w.copy == old then home = false end end
                 for _, w in ipairs(plan.writes.sockets) do if w.copy == old then home = false end end
-                if home then text = text .. ", back to your inventory" end
+                if home then line = T("back_home", { line = line }) end
             end
-            add(text, 1)
+            add(line, 1)
         end
     end
-    if #plan.writes.skills > 0 then add("Weapon skills set as saved (" .. #plan.writes.skills .. ").") end
+    if #plan.writes.skills > 0 then add(T("skills_set", { n = #plan.writes.skills })) end
     local function section(title, list, f)
         if #list == 0 then return end
         add(title)
@@ -322,17 +329,17 @@ function M.preview(state, plan, report, names, opts)
     local taken = {}
     for _, m in ipairs(from_order) do
         local parts = {}
-        if takes[m].materia > 0 then parts[#parts + 1] = takes[m].materia .. " Materia" end
+        if takes[m].materia > 0 then parts[#parts + 1] = T("materia_count", { n = takes[m].materia }) end
         for _, g in ipairs(takes[m].gear) do parts[#parts + 1] = g end
-        taken[#taken + 1] = names.member(m) .. ": " .. table.concat(parts, ", ")
+        taken[#taken + 1] = T("who_list", { who = names.member(m), text = table.concat(parts, T("list_sep")) })
     end
-    section("Taken from other characters:", taken)
+    section(T("sec_taken"), taken)
     -- Named, not only counted (owner, 2026-12-05: "it would be nice to have those returned materia listed").
     local returned = {}
     for _, r in ipairs(plan.returns) do returned[#returned + 1] = copy_name(state, r.copy, names) end
-    section("Back to your inventory:", returned)
-    section("You don't have:", report.missing)
-    section("At a lower level:", report.lower)
+    section(T("sec_back"), returned)
+    section(T("sec_missing"), report.missing)
+    section(T("sec_lower"), report.lower)
     local function both(x, y)
         local out = {}
         for _, v in ipairs(x or {}) do out[#out + 1] = v end
@@ -341,25 +348,25 @@ function M.preview(state, plan, report, names, opts)
     end
     local unplaced = both(report.unplaced, plan.unplaced)
     local lost = both(report.lost, plan.lost)
-    section("No free socket:", unplaced)
+    section(T("sec_unplaced"), unplaced)
     -- Links the gear to come doesn't have where these pairs sit (owner, 2026-12-05: "linked slot does not exist"),
     -- and the question when rearranging keeps more of them.
-    section("Links lost:", lost)
-    if opts.offer_rearrange then add("Rearrange the Materia to keep these links?") end
-    section("Moved to stay linked:", both(report.crossed, plan.crossed))
-    section("Moved to the other gear:", both(report.filled, plan.filled))
-    if opts.rearranged and (report.moved or plan.moved) then add("Materia rearranged to keep links.") end
+    section(T("sec_lost"), lost)
+    if opts.offer_rearrange then add(T("ask_rearrange")) end
+    section(T("sec_crossed"), both(report.crossed, plan.crossed))
+    section(T("sec_filled"), both(report.filled, plan.filled))
+    if opts.rearranged and (report.moved or plan.moved) then add(T("rearranged")) end
     local away = {}
     for _, m in ipairs(plan.unavailable) do away[#away + 1] = names.member(m) end
-    section("Not available now (left out):", away)
-    section("Note:", both(plan.notes, kept_hidden))
-    section("Note:", report.notes)
+    section(T("sec_away"), away)
+    section(T("sec_note"), both(plan.notes, kept_hidden))
+    section(T("sec_note"), report.notes)
     if plan.nothing then
-        add("Everything already matches this loadout.")
+        add(T("all_match"))
         return { lines = lines, choice = false, confirm = nil }
     end
     local partial = #report.missing > 0 or #unplaced > 0 or #plan.unavailable > 0
-    return { lines = lines, choice = partial, confirm = partial and "Apply the rest" or "Apply", lost = #lost }
+    return { lines = lines, choice = partial, confirm = partial and T("apply_rest") or T("apply"), lost = #lost }
 end
 
 -- Our own line breaks for the info panel. The game's text box wraps a long line by itself, and its continuation then
@@ -369,7 +376,44 @@ end
 -- 53 characters of that line at 1080p; 50 leaves room for wide letters.
 M.WRAP = 50
 local function ulen(s) return utf8.len(s) or #s end
+-- Text with full-width (Japanese) characters: widths in columns (a full-width character counts 2, so 25 of them to a
+-- line), a list of Materia broken after a "、", and a sentence (no spaces in Japanese) between any two characters
+-- (game_lang.wrap). Each continuation is indented two spaces deeper, as for English.
+local function wrap_wide(prefix, text)
+    local width = game_lang.width
+    if width(prefix) + width(text) <= M.WRAP then return prefix .. text end
+    local room = math.max(M.WRAP - width(prefix) - 2, 10)
+    local units = {}
+    local function piece(t, entry)
+        if width(t) <= room then units[#units + 1] = { t = t, join = entry }; return end
+        for _, l in ipairs(game_lang.wrap(t, room)) do units[#units + 1] = { t = l, join = false } end
+    end
+    if text:find("★", 1, true) then
+        local rest = text
+        while true do
+            local _, b = rest:find("、", 1, true)
+            if not b then piece(rest, true); break end
+            piece(rest:sub(1, b), true)
+            rest = rest:sub(b + 1)
+        end
+    else
+        piece(text, false)
+    end
+    local out, line = {}, nil
+    for _, u in ipairs(units) do
+        if line and u.join and width(line) + width(u.t) <= M.WRAP then
+            line = line .. u.t
+        else
+            if line then out[#out + 1] = line end
+            line = (line and (prefix .. "  ") or prefix) .. u.t
+        end
+    end
+    out[#out + 1] = line
+    return table.concat(out, "\n")
+end
+M.wrap_wide = wrap_wide
 local function wrap_line(prefix, text)
+    if game_lang.width(text) ~= ulen(text) then return wrap_wide(prefix, text) end
     if ulen(prefix) + ulen(text) <= M.WRAP then return prefix .. text end
     local pieces = {}
     local rest = text
@@ -415,11 +459,13 @@ M.lines_text = lines_text
 
 -- What the info panel holds without running off the screen (owner, 2026-12-04: a team preview with more than four
 -- characters ran off it; RebirthUI keeps at most 768 characters). A longer text is split into list rows instead.
+-- English counts bytes, as before; other languages characters (a Japanese character is 3 bytes but one of the 768).
 M.INFO_MAX_LINES = 14
 M.INFO_MAX_BYTES = 700
 function M.fits(text)
     local _, breaks = text:gsub("\n", "")
-    return #text <= M.INFO_MAX_BYTES and breaks + 1 <= M.INFO_MAX_LINES
+    local size = ml_text.english() and #text or game_lang.len(text)
+    return size <= M.INFO_MAX_BYTES and breaks + 1 <= M.INFO_MAX_LINES
 end
 
 -- The preview's lines as blocks: each unindented line with the indented lines under it.
@@ -441,11 +487,15 @@ function M.describe(loadout, state, names)
             if not ref then return nil end
             local item = ref.item
             local level = ref.level or (state and ref.copy and state.copies[ref.copy] and state.copies[ref.copy].level)
-            return materia_name(names, item) .. (level and (" " .. stars(level)) or "")
+            return level and T("materia_level", { name = materia_name(names, item), level = stars(level) })
+                or materia_name(names, item)
         end
-        if e.parts.weapon and e.weapon then lines[#lines + 1] = "  Weapon: " .. names.item(e.weapon.item) end
-        if e.parts.armor and e.armor then lines[#lines + 1] = "  Armour: " .. names.item(e.armor.item) end
-        if e.parts.accessory and e.accessory then lines[#lines + 1] = "  Accessory: " .. names.item(e.accessory.item) end
+        local function gear_line(row, item)
+            lines[#lines + 1] = "  " .. T("part_line", { part = ROW_WORD[row], text = names.item(item) })
+        end
+        if e.parts.weapon and e.weapon then gear_line("weapon", e.weapon.item) end
+        if e.parts.armor and e.armor then gear_line("armor", e.armor.item) end
+        if e.parts.accessory and e.accessory then gear_line("accessory", e.accessory.item) end
         if e.parts.materia then
             -- per gear row, in socket order, linked pairs that do something joined as they were when saved
             local any = false
@@ -455,17 +505,17 @@ function M.describe(loadout, state, names)
                 if filled then
                     any = true
                     local links = e.links and e.links[row] or {}
-                    lines[#lines + 1] = "  " .. ROW_WORD[row] .. " Materia: " ..
+                    lines[#lines + 1] = "  " .. T("row_materia", { part = ROW_WORD[row], text =
                         row_text(function(slot) return ref_name(e.sockets[row][slot]) end,
                                  function(k)
                                      local a, b = e.sockets[row][2 * k + 1], e.sockets[row][2 * k + 2]
                                      return links[k] == true and works_together(a and a.item, b and b.item)
-                                 end)
+                                 end) })
                 end
             end
             local sm = ref_name(e.summon)
-            if sm then any = true; lines[#lines + 1] = "  Summon: " .. sm end
-            if not any then lines[#lines + 1] = "  Materia: none" end
+            if sm then any = true; lines[#lines + 1] = "  " .. T("part_line", { part = ROW_WORD.summon, text = sm }) end
+            if not any then lines[#lines + 1] = "  " .. T("materia_none") end
         end
     end
     for i, l in ipairs(lines) do
@@ -478,18 +528,18 @@ function M.describe(loadout, state, names)
     lines = {}
     for _, e in ipairs(loadout.entries) do
         local parts = {}
-        if e.parts.weapon and e.weapon then parts[#parts + 1] = "Weapon" end
-        if e.parts.armor and e.armor then parts[#parts + 1] = "Armour" end
-        if e.parts.accessory and e.accessory then parts[#parts + 1] = "Accessory" end
+        if e.parts.weapon and e.weapon then parts[#parts + 1] = ROW_WORD.weapon end
+        if e.parts.armor and e.armor then parts[#parts + 1] = ROW_WORD.armor end
+        if e.parts.accessory and e.accessory then parts[#parts + 1] = ROW_WORD.accessory end
         if e.parts.materia then
             local n = e.summon and 1 or 0
             for _, row in ipairs({ "weapon", "armor" }) do for slot = 1, 8 do if e.sockets[row][slot] then n = n + 1 end end end
-            parts[#parts + 1] = n .. " Materia"
+            parts[#parts + 1] = T("materia_count", { n = n })
         end
-        lines[#lines + 1] = names.member(e.member) .. ": " .. table.concat(parts, ", ")
+        lines[#lines + 1] = T("who_list", { who = names.member(e.member), text = table.concat(parts, T("list_sep")) })
     end
     lines[#lines + 1] = ""
-    lines[#lines + 1] = "Apply shows each character's changes in full."
+    lines[#lines + 1] = T("apply_full")
     return table.concat(lines, "\n")
 end
 
@@ -609,8 +659,8 @@ function Page:rows()
 end
 
 function Page:header()
-    if self.level == "slots" then return "Loadouts" end
-    return self.heading or "Loadouts"
+    if self.level == "slots" then return T("loadouts") end
+    return self.heading or T("loadouts")
 end
 
 -- The info panel for the selected row: { title, text }.
@@ -619,15 +669,15 @@ function Page:info(index)
     if self.info_override then return self.info_override end
     if self.level == "slots" then
         local row = M.rows(env.store, self.m, names)[index]
-        if not row then return { title = "Loadouts", text = "" } end
+        if not row then return { title = T("loadouts"), text = "" } end
         if not row.filled then
-            return { title = row.title, text = row.detail .. "\n\nSave the current setup here, or paste a code someone shared." }
+            return { title = row.title, text = T("empty_info", { detail = row.detail }) }
         end
         local l = env.store.slots[row.slot]
         return { title = l.name, text = M.describe(l, self.state, names) }
     end
     local item = self.items and self.items[index]
-    return { title = item and item.info_title or self.heading or "Loadouts", text = item and item.info or "" }
+    return { title = item and item.info_title or self.heading or T("loadouts"), text = item and item.info or "" }
 end
 
 function Page:go(level, heading, items, info)
@@ -636,7 +686,7 @@ function Page:go(level, heading, items, info)
 end
 
 function Page:message(text, title)
-    self:go("message", title or self.heading, { { id = "ok", label = "OK" } }, { title = title or "Loadouts", text = text })
+    self:go("message", title or self.heading, { { id = "ok", label = T("ok") } }, { title = title or T("loadouts"), text = text })
 end
 
 -- Back: one level up; false when already on the slots (the game's own Back leaves the page).
@@ -665,8 +715,7 @@ function M.prepare(model, state, L, names, opts)
         L, report = model.resolve(state, L, names, opts)
     elseif not model.copies_match(state, L) then
         L, report = model.resolve(state, model.to_kinds(L), names, opts)
-        table.insert(report.notes, 1, "Some of this loadout's Materia or gear isn't where it was saved (another save, or" ..
-                     " moved since), so it's matched by kind and level, like a shared code.")
+        table.insert(report.notes, 1, T("by_kind"))
     end
     return L, report
 end
@@ -691,7 +740,7 @@ function M.weapon_choices(model, state, L, m, names)
     for _, w in ipairs(list) do
         local layout = model.layout(w.item, member.weapon_level)
         local n = layout and layout.count
-        out[#out + 1] = { id = "weapon", label = names.item(w.item) .. (n and (" (" .. n .. (n == 1 and " socket)" or " sockets)")) or ""),
+        out[#out + 1] = { id = "weapon", label = n and T("weapon_sockets", { weapon = names.item(w.item), n = n }) or names.item(w.item),
                           copy = w.id, m = m }
     end
     return out
@@ -726,17 +775,17 @@ function Page:preview(L, targets, extra_items, rearrange, weapons)
     local items = {}
     local members = {}
     for i, e in ipairs(resolved.entries) do members[#members + 1] = targets and targets[i] or e.member end
-    if offer then items[#items + 1] = { id = "rearrange", label = "Rearrange", source = L, targets = targets,
+    if offer then items[#items + 1] = { id = "rearrange", label = T("rearrange"), source = L, targets = targets,
                                         extra = extra_items, weapons = weapons } end
     if pv.confirm then
-        items[#items + 1] = { id = "confirm", label = offer and (pv.choice and "Apply the rest as is" or "Apply as is")
+        items[#items + 1] = { id = "confirm", label = offer and (pv.choice and T("apply_rest_as_is") or T("apply_as_is"))
                               or pv.confirm, plan = plan, members = members }
     end
     for _, x in ipairs(extra_items or {}) do items[#items + 1] = x end
-    items[#items + 1] = { id = "cancel", label = pv.confirm and "Cancel" or "OK" }
+    items[#items + 1] = { id = "cancel", label = pv.confirm and T("cancel") or T("ok") }
     local text = lines_text(pv.lines)
     if M.fits(text) then
-        self:go("confirm", "Preview", items, { title = "Preview", text = text })
+        self:go("confirm", T("preview"), items, { title = T("preview"), text = text })
         return pv
     end
     -- Too long for the panel: a row per character and per section after the buttons, each showing its own lines when
@@ -747,7 +796,7 @@ function Page:preview(L, targets, extra_items, rearrange, weapons)
         if #b.lines == 1 then
             notes[#notes + 1] = b.title
         else
-            local title = b.title:gsub(":$", "")
+            local title = b.title:gsub(":$", ""):gsub("：$", "")
             listed[#listed + 1] = title
             -- a section too long for the panel itself (24 Materia you don't have) goes in parts: "(1/2)", "(2/2)"
             local parts, part = {}, { b.lines[1] }
@@ -761,16 +810,16 @@ function Page:preview(L, targets, extra_items, rearrange, weapons)
             end
             parts[#parts + 1] = part
             for k, lines in ipairs(parts) do
-                local label = #parts > 1 and (title .. " (" .. k .. "/" .. #parts .. ")") or title
+                local label = #parts > 1 and T("part_title", { title = title, k = k, n = #parts }) or title
                 details[#details + 1] = { id = "detail", label = label, info_title = label, info = lines_text(lines) }
             end
         end
     end
-    local summary = "What changes, one row each below: " .. table.concat(listed, ", ") .. "."
+    local summary = T("summary", { list = table.concat(listed, T("list_sep")) })
     if #notes > 0 then summary = summary .. "\n\n" .. table.concat(notes, "\n") end
     for _, x in ipairs(items) do x.info = x.info or summary end
     for _, d in ipairs(details) do items[#items + 1] = d end
-    self:go("confirm", "Preview", items, nil)
+    self:go("confirm", T("preview"), items, nil)
     return pv
 end
 
@@ -838,7 +887,7 @@ function Page:press(index)
     if needs and not self.state then
         local why
         self.state, why = env.state()
-        if not self.state then self:message("Your equipment can't be read right now (" .. tostring(why) .. ")."); return "error" end
+        if not self.state then self:message(T("read_fail", { why = tostring(why) })); return "error" end
     end
 
     if self.level == "actions" then
@@ -852,15 +901,15 @@ function Page:press(index)
                 local member = self.state.members[m]
                 if member and member.open and m ~= self.m then items[#items + 1] = { id = "target", label = names.member(m), m = m } end
             end
-            self:go("targets", "Transfer", items, { title = "Transfer", text = "Who gets this loadout? Materia, armour and accessory carry over; you pick which of their own weapons they use." })
+            self:go("targets", T("transfer"), items, { title = T("transfer"), text = T("transfer_info") })
             return "targets"
         elseif id == "share" then
             local code = env.share.encode(L, self.state)
             local status = env.copy_text(code)
             if status == "copied" or status == "queued" then
-                self:message("The code for '" .. L.name .. "' is on the clipboard (" .. #code .. " characters). Paste it anywhere to share it; anyone with this mod can paste it into a slot.", "Shared")
+                self:message(T("shared_msg", { name = L.name, n = #code }), T("shared"))
             else
-                self:message("The clipboard couldn't be used (" .. tostring(status) .. "). Nothing was copied.", "Share")
+                self:message(T("clip_fail", { status = ml_text.reason(status) }), T("share"))
             end
             return "shared"
         elseif id == "overwrite" then
@@ -869,30 +918,29 @@ function Page:press(index)
             if sl.slot_member(self.slot.slot) then members = { self.m } end
             self.pending = { kind = "overwrite", loadout = env.model.capture(self.state, members, L.name) }
             -- with the current setup, or with a pasted code (owner, 2026-12-05: Paste was missing when overwriting)
-            self:go("confirm", "Overwrite", { { id = "yes", label = "Current setup" }, { id = "paste_over", label = "Paste a code" },
-                    { id = "cancel", label = "Cancel" } },
-                    { title = "Overwrite", text = "Replace '" .. L.name .. "' with the current setup of " ..
-                      table.concat((function() local t = {}; for _, mm in ipairs(members) do t[#t + 1] = names.member(mm) end; return t end)(), ", ") ..
-                      ", or with a loadout code from the clipboard?" })
+            self:go("confirm", T("overwrite"), { { id = "yes", label = T("current_setup") }, { id = "paste_over", label = T("paste_code") },
+                    { id = "cancel", label = T("cancel") } },
+                    { title = T("overwrite"), text = T("overwrite_info", { name = L.name, members =
+                      table.concat((function() local t = {}; for _, mm in ipairs(members) do t[#t + 1] = names.member(mm) end; return t end)(), T("names_sep")) }) })
             return "confirm"
         elseif id == "rename" then
             local items = {}
             for _, n in ipairs(M.name_suggestions(env.store, L, names, self.m)) do items[#items + 1] = { id = "name", label = n, name = n } end
             -- the bosses second, so a pad reaches them without scrolling past the jobs
-            table.insert(items, math.min(2, #items + 1), { id = "bosses", label = "Boss names" })
-            self:go("names", "Rename", items, { title = "Rename", text = "Pick a name for '" .. L.name .. "', or Boss names to name it after a fight." })
+            table.insert(items, math.min(2, #items + 1), { id = "bosses", label = T("boss_names") })
+            self:go("names", T("rename"), items, { title = T("rename"), text = T("rename_info", { name = L.name }) })
             return "names"
         elseif id == "delete" then
             self.pending = { kind = "delete" }
-            self:go("confirm", "Delete", { { id = "yes", label = "Delete" }, { id = "cancel", label = "Cancel" } },
-                    { title = "Delete", text = "Delete '" .. L.name .. "'? Your equipment doesn't change." })
+            self:go("confirm", T("delete"), { { id = "yes", label = T("delete") }, { id = "cancel", label = T("cancel") } },
+                    { title = T("delete"), text = T("delete_info", { name = L.name }) })
             return "confirm"
         elseif id == "save" then
             local choices = M.save_choices(self.slot.slot, self.state, names)
             if #choices == 1 then return self:save_members(choices[1].members) end
             local items = {}
             for _, c in ipairs(choices) do items[#items + 1] = { id = c.id, label = c.label, members = c.members } end
-            self:go("who", "Save", items, { title = "Save", text = "Whose setup goes in this team slot?" })
+            self:go("who", T("save"), items, { title = T("save"), text = T("who_info") })
             return "who"
         elseif id == "paste" then
             return self:paste()
@@ -903,9 +951,8 @@ function Page:press(index)
         local choices = M.weapon_choices(env.model, self.state, L, item.m, names)
         if #choices > 1 then
             local who = names.member(item.m)
-            self:go("weapon", "Weapon", choices, { title = "Weapon", text = who .. " can't use " ..
-                    names.item(L.entries[1].weapon.item) .. ". Pick the weapon " .. who ..
-                    " should use with this loadout. The Materia go in its sockets; its weapon skills stay as they are." })
+            self:go("weapon", T("weapon_title"), choices, { title = T("weapon_title"), text = T("weapon_info", { who = who,
+                    weapon = names.item(L.entries[1].weapon.item) }) })
             return "weapon"
         end
         self.pending = { kind = "apply" }
@@ -922,8 +969,8 @@ function Page:press(index)
             local member = self.state.members[m]
             if member and member.open then items[#items + 1] = { id = "toggle", label = names.member(m), m = m, on = false } end
         end
-        items[#items + 1] = { id = "done", label = "Save these characters" }
-        self:go("pick", "Choose characters", items, { title = "Choose characters", text = "Press a character to add or remove them, then save." })
+        items[#items + 1] = { id = "done", label = T("save_these") }
+        self:go("pick", T("choose"), items, { title = T("choose"), text = T("pick_info") })
         return "pick"
     elseif self.level == "pick" then
         if item.id == "toggle" then
@@ -938,7 +985,7 @@ function Page:press(index)
         if item.id == "bosses" then
             local items = {}
             for _, n in ipairs(M.boss_suggestions(env.store, L, names, self.m)) do items[#items + 1] = { id = "name", label = n, name = n } end
-            self:go("names", "Boss names", items, { title = "Boss names", text = "Pick a name for '" .. L.name .. "'." })
+            self:go("names", T("boss_names"), items, { title = T("boss_names"), text = T("boss_info", { name = L.name }) })
             return "names"
         end
         sl.rename(env.store, self.slot.slot, item.name)
@@ -961,7 +1008,7 @@ function Page:press(index)
             sl.put(env.store, self.slot.slot, p.loadout); self:after_change(); self:to_slots(); return "kept"
         elseif item.id == "confirm" then
             local ok, why = env.apply(self.state, item.plan)
-            if not ok then self.state = nil; self:message("Nothing was changed: " .. tostring(why) .. ".", "Apply"); return "refused" end
+            if not ok then self.state = nil; self:message(T("apply_fail", { why = tostring(why) }), T("apply")); return "refused" end
             if p.kind == "paste" then sl.put(env.store, self.slot.slot, p.loadout) end
             -- the overview's fourth row prefers the loadout last applied to each of these characters
             env.last_applied = env.last_applied or {}
@@ -973,7 +1020,7 @@ function Page:press(index)
             if type(ok) == "table" and ok.hash then self.state.hash = ok.hash else self.state = nil end
             self:after_change(false)
             self:to_slots()
-            self:message("Applied" .. (p.kind == "paste" and (" and kept as '" .. p.loadout.name .. "'") or "") .. ".", "Loadouts")
+            self:message(p.kind == "paste" and T("applied_kept", { name = p.loadout.name }) or T("applied"), T("loadouts"))
             return "applied"
         end
     end
@@ -986,18 +1033,18 @@ function Page:paste()
     local env, names = self.env, self.env.names
     local status, text = env.paste_text()
     if status ~= "pasted" then
-        self:message("Nothing to paste (" .. tostring(status) .. "). Copy a loadout code first.", "Paste")
+        self:message(T("paste_none", { status = ml_text.reason(status) }), T("paste"))
         return "error"
     end
     local pasted, why = env.share.decode(text, env.items)
-    if not pasted then self:message("That isn't a loadout code: " .. why .. ".", "Paste"); return "error" end
+    if not pasted then self:message(T("not_code", { why = why }), T("paste")); return "error" end
     local opts, why2 = M.paste_targets(self.slot.slot, pasted, names)
-    if not opts then self:message(why2, "Paste"); return "error" end
+    if not opts then self:message(why2, T("paste")); return "error" end
     local old = self:loadout()
     if pasted.name == "" then pasted.name = old and old.name or M.name_suggestions(env.store, pasted, names)[1]
     elseif not (old and old.name == pasted.name) then pasted.name = store_lib().unique_name(env.store, pasted.name) end
     self.pending = { kind = "paste", loadout = pasted }
-    self:preview(pasted, opts.targets, { { id = "keep", label = old and "Replace without applying" or "Keep without applying" } })
+    self:preview(pasted, opts.targets, { { id = "keep", label = old and T("replace_keep") or T("keep") } })
     return "preview"
 end
 
@@ -1005,10 +1052,10 @@ function Page:save_members(members)
     local env, names, sl = self.env, self.env.names, store_lib()
     local L = env.model.capture(self.state, members, sl.auto_name(env.store, members, names.member))
     local ok, why = sl.put(env.store, self.slot.slot, L)
-    if not ok then self:message("Not saved: " .. why .. ".", "Save"); return "error" end
+    if not ok then self:message(T("not_saved", { why = ml_text.reason(why) }), T("save")); return "error" end
     self:after_change()
     self:to_slots()
-    self:message("Saved as '" .. L.name .. "'. Rename it from its slot.", "Saved")
+    self:message(T("saved_as", { name = L.name }), T("saved"))
     return "saved"
 end
 

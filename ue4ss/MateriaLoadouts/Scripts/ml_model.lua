@@ -8,6 +8,7 @@
 local data = require("ml_data")
 
 local M = {}
+local T = require("ml_text").t
 
 M.NO_OWNER = 16
 M.MEMBERS = 7          -- Cloud .. Cait Sith; records 7+ are guests (their Materia is never taken)
@@ -132,8 +133,10 @@ function M.level_text(level) return level and (tostring(level) .. M.STAR) or "" 
 -- A Materia's name and level for lists: "Magnify 2★". The English " Materia" suffix is left off (owner, 2026-12-03).
 function M.materia_label(names, item, level)
     local n = (names.item(item):gsub(" Materia$", ""))
-    return level and (n .. " " .. M.level_text(level)) or n
+    return level and T("materia_level", { name = n, level = M.level_text(level) }) or n
 end
+-- "weapon" or "armour" inside a sentence, in the player's language.
+function M.gear_word(row) return T(row == "armor" and "armour_lc" or "weapon_lc") end
 local function ref_label(state, names, ref)
     local level = ref.level or (ref.copy and state and state.copies[ref.copy] and state.copies[ref.copy].level)
     return M.materia_label(names, ref.item, level)
@@ -292,21 +295,21 @@ end
 -- M.arrange's issues as preview lines for character t, added to into.unplaced / lost / crossed (and into.moved).
 function M.issue_texts(state, names, t, issues, into)
     local who = names.member(t)
-    local function gear(row) return who .. "'s " .. (row == "weapon" and "weapon" or "armour") end
+    local function gear(row) return T("gear_of", { who = who, gear = M.gear_word(row) }) end
     local function label(ref) return ref_label(state, names, ref) end
+    local function pair(x, y) return T("pair", { a = label(x), b = label(y) }) end
     for _, u in ipairs(issues.unplaced) do
-        table.insert(into.unplaced, label(u.ref) .. " (no free socket on " .. gear(u.row) .. ")")
+        table.insert(into.unplaced, T("issue_unplaced", { materia = label(u.ref), gear = gear(u.row) }))
     end
     for _, l in ipairs(issues.lost) do
-        table.insert(into.lost, label(l.x) .. " + " .. label(l.y) .. " (no linked sockets for them on " .. gear(l.row) .. ")")
+        table.insert(into.lost, T("issue_lost", { pair = pair(l.x, l.y), gear = gear(l.row) }))
     end
     for _, c in ipairs(issues.crossed) do
-        table.insert(into.crossed, label(c.x) .. " + " .. label(c.y) .. " (moved to " .. gear(c.to) .. " to stay linked)")
+        table.insert(into.crossed, T("issue_crossed", { pair = pair(c.x, c.y), gear = gear(c.to) }))
     end
     into.filled = into.filled or {}
     for _, f in ipairs(issues.filled or {}) do
-        table.insert(into.filled, label(f.ref) .. " (on " .. gear(f.to) .. ": no free socket on the " ..
-                                  (f.from == "weapon" and "weapon" or "armour") .. ")")
+        table.insert(into.filled, T("issue_filled", { materia = label(f.ref), gear = gear(f.to), from = M.gear_word(f.from) }))
     end
     into.moved = into.moved or issues.moved
 end
@@ -423,7 +426,7 @@ end
 
 -- A loadout of the given characters (list of member indices).
 function M.capture(state, members, name, parts)
-    local loadout = { name = name or "Loadout", entries = {} }
+    local loadout = { name = name or T("loadout"), entries = {} }
     for _, m in ipairs(members) do
         local entry, why = M.capture_entry(state, m, parts)
         if not entry then return nil, why end
@@ -465,15 +468,15 @@ function M.plan(state, loadout, names, options)
             if c and c.owner == M.NO_OWNER and at.row ~= "summon" and at.slot > M.socket_count(state, at.member, at.row) then
                 strays[#strays + 1] = { copy = copy, at = at }
             else
-                refuse("The save's Materia records don't match the sockets.")
+                refuse(T("records_mismatch"))
                 return plan
             end
         end
     end
     table.sort(strays, function(a, b) return a.copy < b.copy end)
     for _, s in ipairs(strays) do
-        note(names.item(state.copies[s.copy].item) .. " was left in a socket " .. names.member(s.at.member) ..
-             "'s " .. (s.at.row == "armor" and "armour" or "weapon") .. " doesn't have; it goes back to your Materia.")
+        note(T("stray", { item = names.item(state.copies[s.copy].item), who = names.member(s.at.member),
+                          gear = M.gear_word(s.at.row) }))
     end
 
     -- Which entry goes on which character.
@@ -482,21 +485,21 @@ function M.plan(state, loadout, names, options)
         local t = options.targets and options.targets[i] or entry.member
         local member = state.members[t]
         if not member then
-            refuse("That character isn't in this save.")
+            refuse(T("not_in_save"))
         elseif not member.open then
             plan.unavailable[#plan.unavailable + 1] = t
             if not options.skip_unavailable then
-                refuse(names.member(t) .. " isn't available at this point in the story.")
+                refuse(T("not_available", { who = names.member(t) }))
             end
         elseif targeted[t] then
-            refuse("This loadout puts two setups on " .. names.member(t) .. ".")
+            refuse(T("two_setups", { who = names.member(t) }))
         else
             targeted[t] = true
             active[#active + 1] = { entry = entry, t = t }
         end
     end
     if #plan.refusals > 0 then return plan end
-    if #active == 0 then refuse("No one in this loadout is available now."); return plan end
+    if #active == 0 then refuse(T("none_available")); return plan end
 
     -- Gear first: the sockets have to fit the gear each character will have.
     local after = {}      -- after[t] = { weapon, armor, accessory } stack/copy IDs
@@ -508,16 +511,16 @@ function M.plan(state, loadout, names, options)
         local chosen = options.weapons and options.weapons[t]
         if chosen then
             if not state.weapons[chosen] or not M.can_use(state, chosen, t) then
-                refuse(names.member(t) .. " can't use the weapon picked for them.")
+                refuse(T("cant_use_picked", { who = names.member(t) }))
             else
                 g.weapon = chosen
             end
         elseif e.parts.weapon and e.weapon then
             local w = state.weapons[e.weapon.copy]
             if not w or w.item ~= e.weapon.item then
-                refuse(names.item(e.weapon.item) .. " from this loadout is no longer yours.")
+                refuse(T("no_longer_yours", { item = names.item(e.weapon.item) }))
             elseif not M.can_use(state, e.weapon.copy, t) then
-                note(names.member(t) .. " can't use " .. names.item(w.item) .. "; the current weapon stays.")
+                note(T("cant_use_keeps", { who = names.member(t), weapon = names.item(w.item) }))
             else
                 g.weapon = e.weapon.copy
                 if e.skills then
@@ -535,7 +538,7 @@ function M.plan(state, loadout, names, options)
             if e.parts[part] and want then
                 local stack = state.gear[want.copy]
                 if not stack or stack.item ~= want.item then
-                    refuse(names.item(want.item) .. " from this loadout is no longer yours.")
+                    refuse(T("no_longer_yours", { item = names.item(want.item) }))
                 else
                     g[part] = want.copy
                 end
@@ -590,10 +593,9 @@ function M.plan(state, loadout, names, options)
                 if excess > 0 and not after[w.member] then
                     if not state.members[w.member].open then
                         -- never off someone the player can't equip now (smoke test 2026-12-03, as for Materia)
-                        refuse(names.item(stack.item) .. " is worn by " .. names.member(w.member) ..
-                               ", who isn't available.")
+                        refuse(T("worn_away", { item = names.item(stack.item), who = names.member(w.member) }))
                     elseif options.take == "never" then
-                        refuse(names.item(stack.item) .. " is worn by " .. names.member(w.member) .. ".")
+                        refuse(T("worn_by", { item = names.item(stack.item), who = names.member(w.member) }))
                     else
                         plan.takes[#plan.takes + 1] = { gear = true, part = w.part, member = w.member, stack = id,
                             item = stack.item, text = names.item(stack.item) .. " from " .. names.member(w.member) }
@@ -609,8 +611,7 @@ function M.plan(state, loadout, names, options)
                 end
             end
             if excess > 0 then
-                refuse("You own " .. count .. " " .. names.item(stack and stack.item or 0) ..
-                       ", and this loadout needs more.")
+                refuse(T("own_too_few", { n = count, item = names.item(stack and stack.item or 0) }))
             end
         end
     end
@@ -632,17 +633,17 @@ function M.plan(state, loadout, names, options)
         if not ref then return -1 end
         local c = state.copies[ref.copy]
         if not c or c.item ~= ref.item then
-            refuse(names.item(ref.item) .. " from this loadout is no longer in your Materia.")
+            refuse(T("not_in_materia", { item = names.item(ref.item) }))
             return -1
         end
-        if used[ref.copy] then refuse("This loadout uses " .. names.item(ref.item) .. " twice."); return -1 end
+        if used[ref.copy] then refuse(T("used_twice", { item = names.item(ref.item) })); return -1 end
         used[ref.copy] = t
         if (row == "summon") ~= M.is_summon(c.item) then
-            refuse(names.item(c.item) .. " can't go in that slot.")
+            refuse(T("wrong_slot", { item = names.item(c.item) }))
             return -1
         end
         if not where[ref.copy] and c.owner ~= M.NO_OWNER then
-            refuse(names.item(c.item) .. " is held by a character who isn't available.")
+            refuse(T("held_away", { item = names.item(c.item) }))
         end
         return ref.copy
     end
@@ -694,8 +695,8 @@ function M.plan(state, loadout, names, options)
     table.sort(hidden)
     for _, copy in ipairs(hidden) do
         local at, c = where[copy], state.copies[copy]
-        note(M.materia_label(names, c.item, c.level) .. " comes from a socket " .. names.member(at.member) .. "'s " ..
-             (at.row == "armor" and "armour" or "weapon") .. " doesn't show.")
+        note(T("hidden_from", { materia = M.materia_label(names, c.item, c.level), who = names.member(at.member),
+                               gear = M.gear_word(at.row) }))
     end
     -- Everyone else starts from what they have.
     for m = 0, M.MEMBERS - 1 do
@@ -712,9 +713,9 @@ function M.plan(state, loadout, names, options)
         local at = where[copy]
         if at and at.member ~= t and not rewrite[at.member] then
             if not state.members[at.member].open then
-                refuse(names.item(state.copies[copy].item) .. " is held by a character who isn't available.")
+                refuse(T("held_away", { item = names.item(state.copies[copy].item) }))
             elseif options.take == "never" then
-                refuse(names.item(state.copies[copy].item) .. " is equipped on " .. names.member(at.member) .. ".")
+                refuse(T("equipped_on", { item = names.item(state.copies[copy].item), who = names.member(at.member) }))
             else
                 plan.takes[#plan.takes + 1] = { copy = copy, item = state.copies[copy].item, from = at,
                     text = names.item(state.copies[copy].item) .. " from " .. place_name(at, names) }
@@ -736,9 +737,9 @@ function M.plan(state, loadout, names, options)
         local member = state.members[m]
         for _, row in ipairs(M.ROWS) do
             local layout, item = M.gear_layout(state, m, row, row == "weapon" and g.weapon or g.armor)
-            local thing = row == "weapon" and "weapon" or "armour"
+            local thing = T("gear_of", { who = names.member(m), gear = M.gear_word(row) })
             if rewrite[m] and item and not layout then
-                refuse("Can't tell how many sockets " .. names.member(m) .. "'s " .. thing .. " has.")
+                refuse(T("sockets_unknown", { gear = thing }))
                 break
             end
             local count = layout and layout.count or (item and M.SOCKETS or 0)
@@ -755,8 +756,7 @@ function M.plan(state, loadout, names, options)
                 local kept = rewrite[m] and copy == own and same_gear
                 if copy > 0 and slot > count and not kept then
                     if rewrite[m] then
-                        refuse(names.member(m) .. "'s " .. thing .. " will have " .. count ..
-                               " sockets; this loadout needs socket " .. slot .. ".")
+                        refuse(T("sockets_short", { gear = thing, n = count, k = slot }))
                         break
                     else
                         -- Someone outside the loadout loses a socket only when this apply changes that gear, or for a
@@ -919,17 +919,17 @@ local function resolve_once(state, loadout, names, options)
                     end
                 end
                 if owned and not found then
-                    add(report.notes, who .. " can't use " .. names.item(e.weapon.item) .. "; the current weapon stays.")
+                    add(report.notes, T("cant_use_keeps", { who = who, weapon = names.item(e.weapon.item) }))
                     out.parts.weapon = false
                 elseif found then
                     out.weapon = { copy = found, item = e.weapon.item }
                     weapon_item = e.weapon.item
                     local shared = false
                     for slot = 1, 8 do if e.skills and (e.skills[slot] or -1) ~= -1 then shared = true end end
-                    if shared then add(report.notes, "Weapon skills aren't applied from shared codes; " .. who ..
-                                       " keeps the skills set on " .. names.item(e.weapon.item) .. ".") end
+                    if shared then add(report.notes, T("skills_not_shared", { who = who, weapon = names.item(e.weapon.item) })) end
                 else
-                    add(report.missing, names.item(e.weapon.item) .. " (" .. who .. "'s weapon)")
+                    add(report.missing, T("missing_gear", { item = names.item(e.weapon.item),
+                                                            gear = T("gear_of", { who = who, gear = T("weapon_lc") }) }))
                     out.parts.weapon = false
                 end
             else
@@ -945,7 +945,8 @@ local function resolve_once(state, loadout, names, options)
                         out[part] = { copy = found, item = want.item }
                         if part == "armor" then armor_item = want.item end
                     else
-                        add(report.missing, names.item(want.item) .. " (" .. who .. "'s " .. M.GEAR[part] .. ")")
+                        add(report.missing, T("missing_gear", { item = names.item(want.item),
+                            gear = T("gear_of", { who = who, gear = T(part == "armor" and "armour_lc" or "accessory_lc") }) }))
                         out.parts[part] = false
                     end
                 else
@@ -1000,15 +1001,15 @@ local function resolve_once(state, loadout, names, options)
             new = { copy = id, item = w.ref.item }
             local have = state.copies[id].level
             if w.ref.level and have < w.ref.level then
-                add(report.lower, M.materia_label(names, w.ref.item, have) .. " (the loadout has " .. M.level_text(w.ref.level) .. ")")
+                add(report.lower, T("lower_level", { materia = M.materia_label(names, w.ref.item, have), level = M.level_text(w.ref.level) }))
             end
         else
             -- owned but no copy free (placed by this loadout, or held by someone away; smoke test T2): say so
             local owned = 0
             for _, c in pairs(state.copies) do if c.item == w.ref.item then owned = owned + 1 end end
-            add(report.missing, M.materia_label(names, w.ref.item, w.ref.level) ..
-                " (" .. names.member(t) ..
-                (owned > 0 and ("; you have " .. owned .. ", none free") or "") .. ")")
+            local materia = M.materia_label(names, w.ref.item, w.ref.level)
+            add(report.missing, owned > 0 and T("missing_owned", { materia = materia, who = names.member(t), n = owned })
+                or T("missing_materia", { materia = materia, who = names.member(t) }))
             if w.row ~= "summon" then missed[#missed + 1] = { ref = w.ref, text = report.missing[#report.missing] } end
         end
         if w.row == "summon" then out.summon = new else out.sockets[w.row][w.slot] = new end

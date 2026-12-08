@@ -28,6 +28,10 @@ local DEV = exists(MOD_DIR .. "dev.txt")
 
 local function log(line) print("[" .. MOD_NAME .. "] " .. tostring(line) .. "\n") end
 
+-- The mod's words in the game's text language (ml_text, game_lang); the log line says which language the game answered.
+local ml_text = require("ml_text")
+ml_text.setup({ log = function(line) log("text " .. line) end })
+
 local model = require("ml_model")
 local store_lib = require("ml_store")
 local data = require("ml_data")
@@ -108,10 +112,25 @@ local function save_store()
     return MateriaLoadoutsNativeSaveFile(STORE_PATH, store_lib.encode(store)) == true
 end
 
+-- The text language the game answered last time (ml_ui.remember_language): the Loadouts row's header is given to
+-- RebirthUI at start, before the game can answer.
+local LANGUAGE_PATH = LOCAL .. "\\MateriaLoadouts\\language.txt"
+local remembered_language = (function()
+    local f = io.open(LANGUAGE_PATH, "rb")
+    local text = f and f:read("a") or ""
+    if f then f:close() end
+    return text:match("^%s*(%l%l)%s*$")
+end)()
+local function save_language(lang)
+    if not native.present then return false end
+    return MateriaLoadoutsNativeSaveFile(LANGUAGE_PATH, lang .. "\n") == true
+end
+
 -- Shared with the UI and the dev probe.
 local ctx = { log = log, dev = DEV, native = native, model = model, store = store, store_lib = store_lib,
               share = share, data = data,
-              save_store = save_store, mod_dir = MOD_DIR }
+              save_store = save_store, mod_dir = MOD_DIR,
+              remembered_language = remembered_language, save_language = save_language }
 
 -- Names as the game shows them, in the player's language: the game's own text lookup (EndMenuAPI.GetString) on the
 -- Item table's name labels (ItemNameLabel, usually "$Item_<row ID>") and the party names; found once, at the first use (a button press in

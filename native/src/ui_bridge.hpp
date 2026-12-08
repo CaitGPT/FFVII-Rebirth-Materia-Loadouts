@@ -37,6 +37,7 @@ namespace Ui
     RC::Unreal::UFunction* g_bell{};
     RC::Unreal::UnrealScriptFunction g_bell_original{};
     std::vector<std::string> g_swallow;     // key names for the page (Lua: MateriaLoadoutsNativeUiSwallow)
+    std::wstring g_header{L"Loadouts"};     // the row's header, in the game's text language (Lua: MateriaLoadoutsNativeUiStart)
 
     // ---- the bell ----
     // FFrame in this build (checked against the game's own exec thunks): Node +0x10, Code +0x20, Locals +0x28.
@@ -197,7 +198,8 @@ namespace Ui
     }
 
     // From Lua once its bell hook is in place (MateriaLoadoutsNativeUiStart): joins RebirthUI and adds the row. Without
-    // Lua there is no row at all (nothing would answer it).
+    // Lua there is no row at all (nothing would answer it). The header is Lua's (its word in the game's text language);
+    // RebirthUI keeps the first 47 characters of it.
     void Connect()
     {
         if (!g_bell || g_api) return;
@@ -207,7 +209,7 @@ namespace Ui
         RuiRowSpec spec{};
         spec.size = sizeof spec;
         spec.id = "caitgpt.materia-loadouts.loadouts";
-        spec.header = L"Loadouts";
+        spec.header = g_header.c_str();
         spec.icon = RuiIcon{RUI_ICON_BORROWED, "materia.weapon_skills", 0};
         spec.order = 200;
         spec.cb.size = sizeof spec.cb;
@@ -223,10 +225,13 @@ namespace Ui
     }
 
     // ---- Lua ----
-    // MateriaLoadoutsNativeUiStart() -> as MateriaLoadoutsNativeUiStatus, after joining RebirthUI and adding the row.
+    // MateriaLoadoutsNativeUiStart([header]) -> as MateriaLoadoutsNativeUiStatus, after joining RebirthUI and adding the
+    // row. header: the row's header (UTF-8); without one, "Loadouts".
     int LuaStatus(const RC::LuaMadeSimple::Lua& lua);
     int LuaStart(const RC::LuaMadeSimple::Lua& lua)
     {
+        const std::wstring header = Wide(Take(lua));
+        if (!header.empty()) g_header = header.size() > 47 ? header.substr(0, 47) : header;
         Connect();
         return LuaStatus(lua);
     }

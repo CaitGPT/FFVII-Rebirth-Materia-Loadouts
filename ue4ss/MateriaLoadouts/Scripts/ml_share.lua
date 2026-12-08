@@ -66,15 +66,14 @@ local function base32(bytes)
     return table.concat(groups, "-")
 end
 
+-- At most MAX_NAME whole characters and MAX_NAME * 4 bytes (1.0.2 and earlier wrote at most 32 bytes and read up to
+-- 128, cutting to 32 bytes at a whole character, so a longer Japanese name in a new code still pastes there).
 local function clean_name(name)
-    name = tostring(name or ""):gsub("[%c]", " "):gsub("^%s+", ""):gsub("%s+$", "")
-    if #name > M.MAX_NAME then
-        name = name:sub(1, M.MAX_NAME)
-        -- don't end in the middle of a UTF-8 character
-        while #name > 0 and (name:byte(-1) & 0xC0) == 0x80 do name = name:sub(1, -2) end
-        if #name > 0 and name:byte(-1) >= 0xC0 then name = name:sub(1, -2) end
-    end
-    return name
+    local game_lang = require("game_lang")
+    -- ASCII control characters and spaces only (ml_store.clean_name: %c can take Japanese bytes on Windows)
+    name = tostring(name or ""):gsub("[\0-\31\127]", " "):gsub("^[ \t]+", ""):gsub("[ \t]+$", "")
+    if game_lang.len(name) > M.MAX_NAME then name = game_lang.sub(name, 1, M.MAX_NAME) end
+    return game_lang.cut_bytes(name, M.MAX_NAME * 4)
 end
 M.clean_name = clean_name
 
@@ -142,10 +141,11 @@ end
 -- Decodes pasted text. Returns a loadout in kind form (refs { item, level }; gear refs { item }; kind = "kinds")
 -- or nil, why. items: set of known item keys (unknown ones are kept and marked, never guessed).
 function M.decode(text, items)
-    if type(text) ~= "string" then return nil, "nothing to paste" end
-    if #text > M.MAX_TEXT then return nil, "too long to be a loadout code" end
+    local T = require("ml_text").t
+    if type(text) ~= "string" then return nil, T("paste_nothing") end
+    if #text > M.MAX_TEXT then return nil, T("paste_too_long") end
     local at = text:upper():find(M.PREFIX, 1, true)
-    if not at then return nil, "no loadout code found" end
+    if not at then return nil, T("paste_no_code") end
     -- The code is the groups after the prefix; it ends at the first character that can't be in it. Words pasted
     -- after it ("... thanks") are separate groups, so the code is the longest run of groups whose checksum holds.
     local body = text:sub(at + #M.PREFIX):upper():match("^[%s%-0-9A-Z]*")
@@ -177,7 +177,7 @@ function M.decode(text, items)
         body_bytes = bytes_of(n)
         if body_bytes then break end
     end
-    if not body_bytes then return nil, "the code is damaged or incomplete (check that all of it was copied)" end
+    if not body_bytes then return nil, T("paste_damaged") end
 
     local pos = 1
     local function byte()
@@ -263,7 +263,7 @@ function M.decode(text, items)
         if pos <= #body_bytes then error("trailing", 0) end
         return loadout
     end)
-    if not ok then return nil, "the code can't be read (" .. tostring(result) .. ")" end
+    if not ok then return nil, T("paste_unreadable", { what = tostring(result) }) end
     return result
 end
 

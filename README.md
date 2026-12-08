@@ -49,12 +49,16 @@ Saves made with the mod load fine after removing it: the mod only moves equipmen
 - Characters who aren't available at that point in the story are left out, after you agree in the preview.
 - If another mod also adds a row to Materia & Equipment, the Loadouts row comes after it. When there are more rows
   than fit, the list scrolls.
-- The texts are English; item and character names come from the game in your language.
+- The texts follow the game's text language (Options > Language Text & Audio): English or Japanese; other languages
+  get English. Item, character, Materia and boss names come from the game in your language. The Loadouts row's header
+  follows a language change from the next start.
 
 ## Tests
 
 `python -m pip install lupa`, then `python tests/run_tests.py` (the planner, share codes, the page and the store, on
-real save data). The native part is C++ in `native/`; `native/Build.ps1` builds it against the UE4SS 3.0.1 sources and a
+real save data; `tests/lang_test.lua`: the words in Japanese against a fake game text lookup, and English unchanged).
+The words are in `ml_text.lua`; `game_lang.lua` is the FFVII-Modding helper, copied unchanged. The native part is
+C++ in `native/`; `native/Build.ps1` builds it against the UE4SS 3.0.1 sources and a
 RebirthUI checkout at tag v1.3.1. The helper finds the game code it calls by name, through the address map library
 (`native/third_party/rebirth_addr`, MIT), with no table of addresses (`native/src/sites.hpp`).
 `native/Build.ps1 -TestsOnly -GameExe <ff7rebirth_.exe> [more]` runs that search on exe files offline (no UE4SS or

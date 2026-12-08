@@ -15,13 +15,16 @@
 -- pair; sockets: 8 comma-separated references. Names are kept as typed, with tab, newline and backslash escaped.
 -- Version 2 files (a plain list) are read and their loadouts put in the first free fitting slots.
 local M = {}
+local game_lang = require("game_lang")
+local function T(name) return require("ml_text").t(name) end
 
 M.VERSION = "materia-loadouts 3"
 M.OLD_VERSION = "materia-loadouts 2"
 M.CHARACTER_SLOTS = 4
 M.TEAM_SLOTS = 6
 M.MEMBERS = 7
-M.MAX_NAME = 32
+M.MAX_NAME = 32          -- characters (code points; bytes before 1.0.3, the same for English names)
+M.MAX_NAME_BYTES = 128   -- what a share code's name may hold (ml_share decodes up to 4 x 32 bytes)
 local PART_LETTER = { materia = "M", weapon = "W", armor = "A", accessory = "X" }
 
 local function escape(s) return (s:gsub("\\", "\\\\"):gsub("\t", "\\t"):gsub("\n", "\\n")) end
@@ -63,10 +66,14 @@ local function links_parse(s)
     return out
 end
 
+-- At most MAX_NAME whole characters (a Japanese name is cut between characters, never inside one). Control characters
+-- and spaces are the ASCII ones: Lua's %c and %s follow the C library's locale, which on Windows can take bytes of
+-- 0x80-0x9F (inside Japanese characters' UTF-8) for control characters: "[%c]" broke クラウド in an offline test.
+M.CONTROL = "[\0-\31\127]"
 function M.clean_name(name)
-    name = tostring(name or ""):gsub("[%c]", " "):gsub("^%s+", ""):gsub("%s+$", "")
-    if #name > M.MAX_NAME then name = name:sub(1, M.MAX_NAME) end
-    return name
+    name = tostring(name or ""):gsub(M.CONTROL, " "):gsub("^[ \t]+", ""):gsub("[ \t]+$", "")
+    if game_lang.len(name) > M.MAX_NAME then name = game_lang.sub(name, 1, M.MAX_NAME) end
+    return game_lang.cut_bytes(name, M.MAX_NAME_BYTES)
 end
 
 -- Slots ------------------------------------------------------------------------------------------------------------
@@ -281,7 +288,7 @@ end
 
 -- A name not used yet: "<base>", "<base> 2", ...
 function M.next_name(store, base)
-    base = base or "Loadout"
+    base = base or T("loadout")
     local taken = {}
     for _, l in pairs(store.slots) do taken[l.name] = true end
     if not taken[base] then return base end
@@ -302,18 +309,18 @@ function M.unique_name(store, name)
     if not base or base == "" then base, n = name, 1 end
     for k = tonumber(n) + 1, 99 do
         local tail = " " .. k
-        local candidate = base:sub(1, M.MAX_NAME - #tail) .. tail
+        local candidate = game_lang.sub(base, 1, M.MAX_NAME - #tail) .. tail
         if not taken[candidate] then return candidate end
     end
     return name
 end
 
--- A name from the characters in it: "Cloud", "Cloud, Tifa, Aerith", "Whole party".
+-- A name from the characters in it: "Cloud", "Cloud, Tifa, Aerith", "Whole party" (in the player's language).
 function M.auto_name(store, members, member_name)
-    if #members >= 7 then return M.next_name(store, "Whole party") end
+    if #members >= 7 then return M.next_name(store, T("whole_party")) end
     local names = {}
     for _, m in ipairs(members) do names[#names + 1] = member_name(m) end
-    return M.next_name(store, M.clean_name(table.concat(names, ", ")))
+    return M.next_name(store, M.clean_name(table.concat(names, T("names_sep"))))
 end
 
 return M

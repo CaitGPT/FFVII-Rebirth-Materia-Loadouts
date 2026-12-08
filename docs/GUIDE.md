@@ -93,6 +93,8 @@ missing.
 - Guests' Materia (flashback characters) is never taken.
 - If another mod also adds a row to Materia & Equipment, the Loadouts row comes after it. When there are more rows
   than fit, the list scrolls.
-- The mod's own texts are English; item and character names come from the game.
+- The mod's texts follow the game's text language (Options > Language Text & Audio): English or Japanese; other
+  languages get English. Item, character, Materia and boss names come from the game. After you change the language,
+  the Loadouts row's header follows from the next start (it is set before the game says which language it is in).
 - On the Loadouts page the footer still shows the item list's "Deprioritize Equipped Gear" prompt; that button does
   nothing on the page.
