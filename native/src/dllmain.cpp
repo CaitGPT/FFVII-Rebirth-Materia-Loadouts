@@ -41,6 +41,7 @@
 #include "sites.hpp"
 #include "snapshot.hpp"
 #include "clipboard.hpp"
+#include "game_language.hpp"
 #include "rebirth_ui.h"
 
 namespace MateriaLoadoutsNative
@@ -924,6 +925,18 @@ namespace MateriaLoadoutsNative
         return 1;
     }
 
+    // MateriaLoadoutsNativeGameLanguage() -> "ja", "en" or nil, and where it came from or why there is none: the text
+    // language in the game's option save (game_language.hpp), for the row's header before the game can answer.
+    // Called once at the mod's start, off the game thread.
+    int LuaGameLanguage(const RC::LuaMadeSimple::Lua& lua)
+    {
+        const GameLanguage::Result r = GameLanguage::Read();
+        if (r.lang.empty()) lua.set_nil();
+        else lua.set_string(r.lang);
+        lua.set_string(r.why);
+        return 2;
+    }
+
     class Mod : public RC::CppUserModBase
     {
     public:
@@ -955,6 +968,7 @@ namespace MateriaLoadoutsNative
             lua.register_function("MateriaLoadoutsNativeRead", LuaRead);
             lua.register_function("MateriaLoadoutsNativeApply", LuaApply);
             lua.register_function("MateriaLoadoutsNativeSaveFile", LuaSaveFile);
+            lua.register_function("MateriaLoadoutsNativeGameLanguage", LuaGameLanguage);
             lua.register_function("MateriaLoadoutsNativeMemberPrint", LuaMemberPrint);
             lua.register_function("MateriaLoadoutsNativeBlockSkills", LuaBlockSkills);
             lua.register_function("MateriaLoadoutsNativeWindowState", LuaWindowState);

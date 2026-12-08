@@ -50,8 +50,7 @@ Saves made with the mod load fine after removing it: the mod only moves equipmen
 - If another mod also adds a row to Materia & Equipment, the Loadouts row comes after it. When there are more rows
   than fit, the list scrolls.
 - The texts follow the game's text language (Options > Language Text & Audio): English or Japanese; other languages
-  get English. Item, character, Materia and boss names come from the game in your language. The Loadouts row's header
-  follows a language change from the next start.
+  get English. Item, character, Materia and boss names come from the game in your language.
 
 ## Tests
 
@@ -62,7 +61,8 @@ C++ in `native/`; `native/Build.ps1` builds it against the UE4SS 3.0.1 sources a
 RebirthUI checkout at tag v1.3.1. The helper finds the game code it calls by name, through the address map library
 (`native/third_party/rebirth_addr`, MIT), with no table of addresses (`native/src/sites.hpp`).
 `native/Build.ps1 -TestsOnly -GameExe <ff7rebirth_.exe> [more]` runs that search on exe files offline (no UE4SS or
-RebirthUI needed): on the two 1.005 builds it must find exactly the addresses 1.0.1 carried.
+RebirthUI needed): on the two 1.005 builds it must find exactly the addresses 1.0.1 carried. It also builds
+`language_test.exe` (the text language read from the game's option save, on made-up save folders).
 
 ## Credits
 

@@ -214,7 +214,7 @@ assert(valid_utf8(c2) and game_lang.len(c2) == 761 and c2:sub(-3) == "…")
 local enc = ui.encode_rows({ { title = "クラウド：ナイト", value = "1/4", filled = true } }, "slots")
 assert(enc:find("クラウド：ナイト", 1, true), enc)
 
--- The row's header: the language the game answered last time, written when it changes (ml_ui.remember_language).
+-- language.txt: the language the game answered last time, written when it changes (ml_ui.remember_language).
 local saved_lang
 local logged = {}
 ui.ctx = { log = function(l) logged[#logged + 1] = l end, remembered_language = nil,
@@ -251,8 +251,23 @@ MateriaLoadoutsNativeUiSwallow = function() end
 RegisterHook = function() end
 MateriaLoadoutsNativeUiStart = function(h) header = h; return "ok", "1.3.1" end
 ui.controller = page.controller(env)
-ui.start({ log = function() end, remembered_language = "ja" })
+ui.start({ log = function() end, start_language = "ja" })
 assert(header == "装備セット", tostring(header))
+ui.start({ log = function() end, remembered_language = "ja" })   -- start_language already holds the fallback
+assert(header == "Loadouts", tostring(header))
 ui.start({ log = function() end })
 assert(header == "Loadouts", tostring(header))
+
+-- The header's language at start: the option save, else language.txt, else English (main.lua).
+local function sl(...) return table.pack(ml_text.start_language(...)) end
+local r = sl("ja", "EOS option save", "en")
+assert(r[1] == "ja" and r[2] == "EOS option save", "the option save wins over language.txt")
+r = sl("en", "Steam option save", "ja")
+assert(r[1] == "en", "English in the option save wins over a stale language.txt")
+r = sl(nil, "option save language 3", "ja")
+assert(r[1] == "ja" and r[2]:find("language.txt", 1, true), "another language byte: language.txt")
+r = sl(nil, "no save folder", nil)
+assert(r[1] == nil and ml_text.header_for(r[1]) == "Loadouts", "nothing: English")
+r = sl(nil, "no native helper", nil)
+assert(r[1] == nil, "an older native helper: English")
 print("lang: ok")

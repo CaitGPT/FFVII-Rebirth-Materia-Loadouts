@@ -113,7 +113,8 @@ local function save_store()
 end
 
 -- The text language the game answered last time (ml_ui.remember_language): the Loadouts row's header is given to
--- RebirthUI at start, before the game can answer.
+-- RebirthUI at start, before the game can answer, in the language of the game's option save (read by the native
+-- helper), else this one (ml_text.start_language).
 local LANGUAGE_PATH = LOCAL .. "\\MateriaLoadouts\\language.txt"
 local remembered_language = (function()
     local f = io.open(LANGUAGE_PATH, "rb")
@@ -126,10 +127,21 @@ local function save_language(lang)
     return MateriaLoadoutsNativeSaveFile(LANGUAGE_PATH, lang .. "\n") == true
 end
 
+local start_language, start_from
+do
+    local saved, why = nil, "no native helper"
+    if native.present and type(MateriaLoadoutsNativeGameLanguage) == "function" then
+        local ok, a, b = pcall(MateriaLoadoutsNativeGameLanguage)
+        if ok then saved, why = a, b else why = tostring(a) end
+    end
+    start_language, start_from = ml_text.start_language(saved, why, remembered_language)
+    log("row header language " .. tostring(start_language or "en") .. " from " .. tostring(start_from))
+end
+
 -- Shared with the UI and the dev probe.
 local ctx = { log = log, dev = DEV, native = native, model = model, store = store, store_lib = store_lib,
               share = share, data = data,
-              save_store = save_store, mod_dir = MOD_DIR,
+              save_store = save_store, mod_dir = MOD_DIR, start_language = start_language,
               remembered_language = remembered_language, save_language = save_language }
 
 -- Names as the game shows them, in the player's language: the game's own text lookup (EndMenuAPI.GetString) on the

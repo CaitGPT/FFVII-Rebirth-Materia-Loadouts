@@ -360,18 +360,22 @@ function M.closed()
 end
 
 -- The row's header goes to RebirthUI once, at start (M.start), before the game can say which language its text is in
--- (UE4SS starts Lua mods off the game thread, early). So the header follows the language the game answered last time,
--- kept in the mod's folder in %LOCALAPPDATA%: after a language change the header follows from the next start. The
--- file is written only when the language differs from it (never for an English game without one).
+-- (UE4SS starts Lua mods off the game thread, early). So it follows the game's option save (the setting the game
+-- started with, ml_text.start_language), else the language the game answered last time, kept here in the mod's
+-- folder in %LOCALAPPDATA%. The file is written only when the language differs from it (never for an English game
+-- without one).
 function M.remember_language()
     if M.language_checked or not M.ctx then return end
     local lang = ml_text.known_language()
     if not lang then return end
     M.language_checked = true
+    if ml_text.header_for(lang) ~= ml_text.header_for(M.ctx.start_language) then
+        log("text language " .. lang .. ", row header in " .. tostring(M.ctx.start_language or "en") ..
+            ": the header follows from the next start")
+    end
     if lang == (M.ctx.remembered_language or "en") then return end
     if M.ctx.save_language then M.ctx.save_language(lang) end
-    log("text language " .. lang .. " (last start: " .. tostring(M.ctx.remembered_language or "en") ..
-        "): the Loadouts row's header follows from the next start")
+    log("text language " .. lang .. " remembered (was " .. tostring(M.ctx.remembered_language or "en") .. ")")
 end
 
 -- The events since the last ring, oldest first ("seq\31kind\31a\31b", split by \30). Events that come while these
@@ -448,7 +452,7 @@ function M.start(ctx)
     end
     -- the row exists only now that something answers it
     local version
-    status, version = MateriaLoadoutsNativeUiStart(ml_text.header_for(ctx.remembered_language))
+    status, version = MateriaLoadoutsNativeUiStart(ml_text.header_for(ctx.start_language))
     if status ~= "ok" then log("Loadouts row off: " .. tostring(status)); return end
     log("Loadouts row on (RebirthUI " .. tostring(version) .. ")")
 end

@@ -8,7 +8,7 @@ set(ML_ADDR_SOURCES third_party/rebirth_addr/rebirth_addr.cpp)
 set(ML_ADDR_DEFINES REBIRTH_ADDR_NAMESPACE=ml_addr NOMINMAX)
 
 # The code search on its own, with no UE4SS or RebirthUI: -DML_TESTS_ONLY=ON builds test/sites_test.cpp (run on exe
-# files) and the snapshot and clipboard tests only.
+# files) and the snapshot, clipboard and option-save language tests only.
 option(ML_TESTS_ONLY "Build only the offline tests" OFF)
 if(ML_TESTS_ONLY)
     add_executable(sites_test test/sites_test.cpp ${ML_ADDR_SOURCES})
@@ -22,6 +22,10 @@ if(ML_TESTS_ONLY)
     target_compile_features(clipboard_test PRIVATE cxx_std_23)
     target_compile_definitions(clipboard_test PRIVATE NOMINMAX)
     target_link_libraries(clipboard_test PRIVATE user32)
+    add_executable(language_test "test/language_test.cpp")
+    target_compile_features(language_test PRIVATE cxx_std_23)
+    target_compile_definitions(language_test PRIVATE NOMINMAX UNICODE _UNICODE)
+    target_link_libraries(language_test PRIVATE shell32 ole32)
     return()
 endif()
 

@@ -340,8 +340,17 @@ function M.reason(why)
     return M.t(name)
 end
 
--- The row's header for the language the game had last time (the header goes to RebirthUI at start, before the game
--- can say which language it is in; see ml_ui.start).
+-- The language for the row's header, which goes to RebirthUI at start, before the game can say which language its
+-- text is in (ml_ui.start): the game's option save (saved: "ja", "en" or nil, why: where from or why not; the native
+-- helper reads it), else the language the game answered last time (remembered, language.txt), else English.
+-- Returns the language (nil for English) and where it came from, for the log.
+function M.start_language(saved, why, remembered)
+    if saved == "ja" or saved == "en" then return saved, tostring(why) end
+    if remembered then return remembered, "language.txt (option save: " .. tostring(why) .. ")" end
+    return nil, "English (option save: " .. tostring(why) .. "; no language.txt)"
+end
+
+-- The row's header for that language.
 function M.header_for(lang)
     local w = M.WORDS.row_header
     return (lang and lang ~= "en" and w[lang]) or w.en

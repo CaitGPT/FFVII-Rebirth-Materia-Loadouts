@@ -6,8 +6,9 @@
   unchanged. Menu words, Materia, gear and boss names come from the game's own text; the rest is our translation. The
   Final Fantasy job names offered as loadout names use their usual Japanese names. Other languages get English, with
   the game's names as before.
-- The Loadouts row's header is set before the game says which language it is in, so it follows the language the game
-  had last time (kept in `%LOCALAPPDATA%\MateriaLoadouts\language.txt`): after a language change, from the next start.
+- The Loadouts row's header is set before the game says which language it is in, so the native helper reads the
+  text language from the game's option save (`ff7rebirthcommon.sav`, read only). If it can't, the header follows the
+  language the game had last time (kept in `%LOCALAPPDATA%\MateriaLoadouts\language.txt`), else English.
 - Japanese names are kept whole: up to 32 characters, cut between characters, never inside one. 1.0.2 could cut a
   name in the middle of a character, and its filter for control characters follows the C library's locale, which
   (in our offline tests on Windows) also takes bytes inside Japanese characters; it now takes ASCII control
