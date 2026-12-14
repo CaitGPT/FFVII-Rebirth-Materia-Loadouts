@@ -82,9 +82,12 @@ damaged or incomplete code is refused.
 
 Weapon skills travel in the code but aren't applied from it: your own skill choices stay.
 
-A loadout you saved on another save (loadouts are kept on your PC, not in the save), or one whose Materia or gear has
-moved since, is applied the same way: matched by kind and level, with the preview saying so and listing anything
-missing.
+A saved loadout uses the exact Materia and gear you saved. If a piece is now on another character, it's taken back,
+and the preview lists it as taken before you apply.
+
+A loadout you saved on another save (loadouts are kept on your PC, not in the save), or one naming Materia or gear
+that's no longer in your save (sold, for example), is applied the same way as a code: matched by kind and level, with
+the preview saying so and listing anything missing.
 
 ## Known limits
 
