@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Works with mods that change equipment.** Socket counts and links, who can use a weapon, and new gear and Materia
+  are read from the tables the game has loaded, not from a copy of the vanilla ones. Loadouts no longer lose Materia
+  in sockets another mod added (for example Zack and Sephiroth Combat Fix's eight sockets).
+- **Summon materia in weapon and armour slots** (with OG Summoning Mechanics, or a save that already has one there) are
+  saved and applied. Without such a mod they're left out and the preview says so, instead of the whole loadout being
+  refused.
+- Saving says which Materia was left out when one sits in a socket the game doesn't show.
+
 ## 1.0.3
 
 - **Japanese.** The mod's text follows the game's text language (Options > Language Text & Audio). English is

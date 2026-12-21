@@ -36,6 +36,8 @@ local model = require("ml_model")
 local store_lib = require("ml_store")
 local data = require("ml_data")
 local share = require("ml_share")
+local tables_lib = require("ml_tables")
+local links = require("ml_links")
 
 -- The native helper -------------------------------------------------------------------------------------------------
 local native = {
@@ -56,11 +58,44 @@ local FLAGS = (function()
     return table.concat(out, ",")
 end)()
 
+-- Socket counts, who can use what, and the items and Materia there are come from the tables the game has loaded, so
+-- other mods' changes count (issue 903). Read once, at the first look at the party (a hook in Materia & Equipment); the
+-- built-in vanilla copy stays for whatever can't be read.
+local tables_read, table_tries = false, 0
+local function load_tables()
+    if tables_read or table_tries >= 3 or type(MateriaLoadoutsNativeTables) ~= "function" then return end
+    table_tries = table_tries + 1
+    local start = os.clock()
+    local ok, text, notes = pcall(MateriaLoadoutsNativeTables)
+    if not ok or not text then
+        log("tables: not read, using the built-in vanilla data: " .. tostring(ok and notes or text))
+        return
+    end
+    local applied, summary = pcall(tables_lib.apply, data, links, text)
+    if not applied then
+        log("tables: " .. tostring(summary))
+        return
+    end
+    tables_read = summary.equipment > 0 and summary.items > 0
+    log(string.format("tables: %d equipment rows (%d not as vanilla), %d items (%d new), %d Materia links; %s; %.1f ms",
+        summary.equipment, summary.changed, summary.items, summary.added, summary.links, tostring(notes),
+        (os.clock() - start) * 1000))
+end
+
+local function parse(text)
+    local state, problem = model.parse(text)
+    if state and type(MateriaLoadoutsNativeSummonsAnywhere) == "function" then
+        state.summons_anywhere = MateriaLoadoutsNativeSummonsAnywhere() == true
+    end
+    return state, problem
+end
+
 function native.read()
     if native.status ~= "ok" then return nil, native.status end
+    load_tables()
     local text, why = MateriaLoadoutsNativeRead(FLAGS)
     if not text then return nil, why end
-    return model.parse(text)
+    return parse(text)
 end
 
 function native.raw()
@@ -74,9 +109,9 @@ function native.apply(state, plan, whole)
     if native.status ~= "ok" then return false, native.status end
     local result, detail = MateriaLoadoutsNativeApply(FLAGS, model.encode(state, plan), whole == true)
     -- "partly": the game took the change but the read-back differs from the plan; the new state comes back to show it.
-    if result == "partly" then return false, "the game changed something other than planned", model.parse(detail) end
+    if result == "partly" then return false, "the game changed something other than planned", parse(detail) end
     if result ~= "ok" then return false, detail end
-    if whole then return true, model.parse(detail) end
+    if whole then return true, parse(detail) end
     return true, { hash = detail:match("^ml2\t(%x+)") }
 end
 

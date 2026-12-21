@@ -23,6 +23,12 @@ from the game's Equipment and WeaponUpgrade tables and the character's weapon le
 at a weapon level set by the weapon's upgrade tree. The rule matches every weapon the game drew in our tests and the
 3,412 saves in our library.
 
+Other mods change these tables, so the helper reads the ones the game has loaded: Equipment, WeaponUpgrade, Item,
+Materia and PlayerTable (`native/src/tables.hpp`). A table in memory is the same image as in the game's files with its
+names filled in, so the reader is checked offline against the vanilla files, where it must give exactly the built-in
+data (`tests/tables_vanilla.py`). It reads once per session; anything it can't read keeps the built-in vanilla copy
+(`ml_data.lua`), and the UE4SS log says which was used.
+
 ## Applying
 
 1. The planner works out every socket, gear and owner change, and refuses (changing nothing) if a copy is gone, a

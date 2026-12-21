@@ -211,8 +211,12 @@ do
     if summon then
         local w = model.capture(s, { 0 }, "summon", { materia = true })
         w.entries[1].sockets.weapon[1] = { copy = summon, item = s.copies[summon].item }
+        -- no mod allows it and the save has none in a weapon or armour socket: left out, and the preview says why
         p = model.plan(s, w, names, {})
-        assert(not p.ok and p.refusals[1]:find("can't go"))
+        local said = false
+        for _, n in ipairs(p.notes) do if n:find("only a mod", 1, true) then said = true end end
+        assert(p.ok and said, table.concat(p.notes, " | "))
+        for _, wr in ipairs(p.writes.sockets) do assert(wr.copy ~= summon) end
     end
 
     local layout = model.layout(s.weapons[s.members[0].weapon].item, s.members[0].weapon_level)

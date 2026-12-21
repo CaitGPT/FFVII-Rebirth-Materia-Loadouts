@@ -67,6 +67,29 @@ function M.is_summon(key)
     return id ~= nil and id:sub(1, 6) == "M_SUM_"
 end
 
+-- Whether a summon materia may be put in a weapon or armour socket. The game's own materia code takes one there, but
+-- its menus never offer it, so the mod only does it for a player who can already: a mod that allows it is installed
+-- (state.summons_anywhere, set from the helper: OG Summoning Mechanics), or this save already has one in such a socket.
+function M.summon_sockets(state)
+    if state.summons_anywhere then return true end
+    for m = 0, M.MEMBERS - 1 do
+        for _, row in ipairs(M.ROWS) do
+            for _, copy in ipairs(state.members[m].sockets[row]) do
+                local c = copy > 0 and state.copies[copy]
+                if c and M.is_summon(c.item) then return true end
+            end
+        end
+    end
+    return false
+end
+
+-- The one Materia the vanilla game keeps in a socket it doesn't draw: Cloud's HP Up in Buster Sword socket 6 (2,508
+-- library saves). Not worth a line to the player.
+local function game_kept(m, row, slot, item, gear_item)
+    return m == 0 and row == "weapon" and slot == 6 and M.item_id(item) == "M_IND_001" and
+           M.item_id(gear_item) == "W_TSW_0001"
+end
+
 function M.weapon_item(state, copy) local w = copy and state.weapons[copy]; return w and w.item or nil end
 function M.gear_item(state, stack) local g = stack and state.gear[stack]; return g and g.item or nil end
 
@@ -371,10 +394,30 @@ function M.capture_entry(state, m, parts)
         local count = layout and layout.count or M.SOCKETS
         for slot = 1, M.SOCKETS do
             entry.sockets[row][slot] = slot <= count and copy_ref(state, member.sockets[row][slot]) or false
+            -- anything else left out is said, not dropped quietly (issue 903); entry.dropped isn't stored
+            local copy = member.sockets[row][slot]
+            local c = slot > count and copy and copy > 0 and state.copies[copy]
+            if c and entry.parts.materia and
+               not game_kept(m, row, slot, c.item, row == "weapon" and weapon_item or M.gear_item(state, member.armor)) then
+                entry.dropped = entry.dropped or {}
+                table.insert(entry.dropped, { member = m, row = row, slot = slot, item = c.item, level = c.level })
+            end
         end
         for k = 0, M.SOCKETS // 2 - 1 do entry.links[row][k] = layout and layout.linked[k] or false end
     end
     return entry
+end
+
+-- The preview-style lines for what a capture left out (entry.dropped), one per socket.
+function M.dropped_texts(loadout, names)
+    local out = {}
+    for _, e in ipairs(loadout.entries) do
+        for _, d in ipairs(e.dropped or {}) do
+            out[#out + 1] = T("socket_dropped", { materia = M.materia_label(names, d.item, d.level), k = d.slot,
+                gear = T("gear_of", { who = names.member(d.member), gear = M.gear_word(d.row) }) })
+        end
+    end
+    return out
 end
 
 -- Decision 11 (owner, 2026-12-03: "Apply like a shared code"): a loadout of the player's own copies that doesn't find
@@ -638,7 +681,7 @@ function M.plan(state, loadout, names, options)
         end
         if used[ref.copy] then refuse(T("used_twice", { item = names.item(ref.item) })); return -1 end
         used[ref.copy] = t
-        if (row == "summon") ~= M.is_summon(c.item) then
+        if row == "summon" and not M.is_summon(c.item) then
             refuse(T("wrong_slot", { item = names.item(c.item) }))
             return -1
         end
@@ -654,6 +697,21 @@ function M.plan(state, loadout, names, options)
             desired[t] = { weapon = {}, armor = {} }
             -- Positions on the gear t will have (a resolved code or copy-matched loadout comes already arranged).
             local sockets = e.sockets
+            if not M.summon_sockets(state) then
+                local kept = { weapon = {}, armor = {} }
+                for _, row in ipairs(M.ROWS) do
+                    for slot = 1, M.SOCKETS do
+                        local ref = sockets[row][slot]
+                        if ref and M.is_summon(ref.item) then
+                            note(T("summon_needs_mod", { materia = ref_label(state, names, ref),
+                                gear = T("gear_of", { who = names.member(t), gear = M.gear_word(row) }) }))
+                        else
+                            kept[row][slot] = ref
+                        end
+                    end
+                end
+                sockets = kept
+            end
             if not e.arranged then
                 -- A copy the game keeps past the drawn sockets, saved by a build before the socket fix (sockets turn
                 -- 2026-12-06: "Cloud 3" asked for Cloud's HP Up in Buster Sword socket 6 at 4 sockets, and the preview
@@ -664,7 +722,7 @@ function M.plan(state, loadout, names, options)
                     local same = (after[t][row] or -1) == (member[row] or -1)
                     local count = M.socket_count(state, t, row)
                     for slot = 1, M.SOCKETS do
-                        local ref = e.sockets[row][slot]
+                        local ref = sockets[row][slot]
                         if not (ref and same and slot > count and ref.copy == member.sockets[row][slot]) then
                             src[row][slot] = ref
                         end

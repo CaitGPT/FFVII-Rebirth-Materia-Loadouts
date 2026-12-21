@@ -40,6 +40,8 @@
 
 #include "sites.hpp"
 #include "snapshot.hpp"
+#include "summon_mod.hpp"
+#include "tables_game.hpp"
 #include "clipboard.hpp"
 #include "game_language.hpp"
 #include "rebirth_ui.h"
@@ -937,13 +939,47 @@ namespace MateriaLoadoutsNative
         return 2;
     }
 
+    // MateriaLoadoutsNativeTables() -> the loaded game tables as text lines (tables.hpp) and, when a table couldn't be
+    // read, why; nil and why when none could. Once per session, from a hook on the game thread.
+    int LuaTables(const RC::LuaMadeSimple::Lua& lua)
+    {
+        std::lock_guard guard(g->mutex);
+        std::string out, notes;
+        const auto start = std::chrono::steady_clock::now();
+        const bool ok = Tables::DumpGame(out, notes);
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+        notes += std::string(notes.empty() ? "" : "; ") + "read in " + std::to_string(ms) + " ms";
+        if (ok) lua.set_string(out);
+        else lua.set_nil();
+        lua.set_string(notes);
+        return 2;
+    }
+
+    // MateriaLoadoutsNativeSummonsAnywhere() -> true when an installed mod lets summon materia go in weapon and armour
+    // slots. Looked up once (files beside this mod).
+    int LuaSummonsAnywhere(const RC::LuaMadeSimple::Lua& lua)
+    {
+        static const bool allowed = [] {
+            HMODULE self{};
+            wchar_t path[1024]{};
+            if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                    reinterpret_cast<LPCWSTR>(&LuaSummonsAnywhere), &self) ||
+                !GetModuleFileNameW(self, path, 1023))
+                return false;
+            // ...\Mods\MateriaLoadoutsNative\dlls\main.dll
+            return SummonMod::AllowsAnySlot(std::filesystem::path(path).parent_path().parent_path().parent_path());
+        }();
+        lua.set_bool(allowed);
+        return 1;
+    }
+
     class Mod : public RC::CppUserModBase
     {
     public:
         Mod()
         {
             ModName = STR("MateriaLoadoutsNative");
-            ModVersion = STR("0.2.0");
+            ModVersion = STR("0.3.0");
             ModAuthors = STR("CaitGPT");
             ModDescription = STR("Reads and moves Materia in the save block for Materia Loadouts");
             g = new State();
@@ -966,6 +1002,8 @@ namespace MateriaLoadoutsNative
             if (mod_name != STR("MateriaLoadouts")) return;
             lua.register_function("MateriaLoadoutsNativeStatus", LuaStatus);
             lua.register_function("MateriaLoadoutsNativeRead", LuaRead);
+            lua.register_function("MateriaLoadoutsNativeTables", LuaTables);
+            lua.register_function("MateriaLoadoutsNativeSummonsAnywhere", LuaSummonsAnywhere);
             lua.register_function("MateriaLoadoutsNativeApply", LuaApply);
             lua.register_function("MateriaLoadoutsNativeSaveFile", LuaSaveFile);
             lua.register_function("MateriaLoadoutsNativeGameLanguage", LuaGameLanguage);

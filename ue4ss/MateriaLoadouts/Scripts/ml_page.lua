@@ -1001,7 +1001,10 @@ function Page:press(index)
         end
         if p.kind == "overwrite" and item.id == "paste_over" then return self:paste() end
         if p.kind == "overwrite" and item.id == "yes" then
-            sl.overwrite(env.store, self.slot.slot, p.loadout); self:after_change(); self:to_slots(); return "overwritten"
+            sl.overwrite(env.store, self.slot.slot, p.loadout); self:after_change(); self:to_slots()
+            local dropped = env.model.dropped_texts(p.loadout, names)
+            if #dropped > 0 then self:message(table.concat(dropped, "\n"), T("saved")) end
+            return "overwritten"
         elseif p.kind == "delete" and item.id == "yes" then
             sl.delete(env.store, self.slot.slot); self:after_change(); self:to_slots(); return "deleted"
         elseif p.kind == "paste" and item.id == "keep" then
@@ -1055,7 +1058,9 @@ function Page:save_members(members)
     if not ok then self:message(T("not_saved", { why = ml_text.reason(why) }), T("save")); return "error" end
     self:after_change()
     self:to_slots()
-    self:message(T("saved_as", { name = L.name }), T("saved"))
+    local said = T("saved_as", { name = L.name })
+    for _, line in ipairs(env.model.dropped_texts(L, names)) do said = said .. "\n" .. line end
+    self:message(said, T("saved"))
     return "saved"
 end
 

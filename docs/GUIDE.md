@@ -89,6 +89,16 @@ A loadout you saved on another save (loadouts are kept on your PC, not in the sa
 that's no longer in your save (sold, for example), is applied the same way as a code: matched by kind and level, with
 the preview saying so and listing anything missing.
 
+## Other mods
+
+- **Mods that change sockets, weapons or Materia** (more sockets, any character using any weapon, new gear or Materia):
+  the mod reads the game's tables as they are loaded, so it follows them. Saving says if a Materia sits in a socket the
+  game doesn't show and so wasn't saved.
+- **Summon materia in weapon and armour slots** (our OG Summoning Mechanics): saved and applied like any other Materia.
+  Without a mod that allows it, a loadout or code with one there leaves it out and says so.
+- A mod that adds sockets by changing the game's code instead of its tables isn't seen.
+- A loadout naming gear or Materia from a mod you've removed lists or refuses what's gone; nothing else is affected.
+
 ## Known limits
 
 - Tested on the Epic Games and Steam versions 1.005 (Windows). Steam Deck (Proton) hasn't been tried.

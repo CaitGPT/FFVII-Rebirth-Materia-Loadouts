@@ -197,6 +197,10 @@ M.WORDS = {
     not_in_materia = { en = "{item} from this loadout is no longer in your Materia.",
                        ja = "この装備セットの{item}は所持マテリアにありません。" },                     -- ours
     used_twice = { en = "This loadout uses {item} twice.", ja = "この装備セットは{item}を2回使っています。" }, -- ours
+    summon_needs_mod = { en = "{materia} isn't put in {gear}: only a mod that allows summon materia there can use it.",
+                         ja = "{materia}は{gear}にはセットしません。召喚マテリアをセットできるMODが必要です。" }, -- ours
+    socket_dropped = { en = "{materia} in {gear} socket {k} wasn't saved: the game shows no socket there.",
+                       ja = "{gear}の穴{k}の{materia}は保存していません。ゲームにその穴は表示されていません。" }, -- ours
     wrong_slot = { en = "{item} can't go in that slot.", ja = "{item}はそこにはセットできません。" },   -- ours
     held_away = { en = "{item} is held by a character who isn't available.",
                   ja = "{item}は今は参加できないキャラクターが持っています。" },                       -- ours
