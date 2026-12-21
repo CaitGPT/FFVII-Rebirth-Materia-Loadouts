@@ -42,24 +42,21 @@ end
 -- 1. Vanilla first: the built-in data knows the Cetran Armband as having no sockets.
 assert(model.layout(key("E_ARM_20130")).count == 0)
 
--- 2. Loaded tables: an 8-socket armband, a weapon with more sockets and a CanEquip for Barret, a new weapon and a new
--- Materia the built-in data has never seen.
+-- 2. Loaded tables: an 8-socket armband, a weapon with more sockets that Barret can use too, a new weapon and a new
+-- Materia the built-in data has never seen. The lines are what native/src/tables.hpp sends.
 do
     local lines = {
-        "p\tPC0000_00_Cloud_Standard\t0", "p\tPC0001_00_Barret_Standard\t1",
-        "q\tE_ARM_20130\t4\t2\t\t",
-        -- Buster Sword: 8 sockets from the start, no upgrade steps
-        "q\tW_TSW_0001\t2\t3\t\tPC0000_00_Cloud_Standard,PC0001_00_Barret_Standard",
-        "q\tW_TSW_7777\t1\t0\t1,2,1\tPC0000_00_Cloud_Standard",
-        "u\tW_TSW_7777_00_0000\tW_TSW_7777\t1\t\t",
-        "u\tW_TSW_7777_03_0000\tW_TSW_7777\t3\t\t",
-        "u\tW_TSW_7777_03_0002\tW_TSW_7777\t0\t7,115\t4,2",     -- two steps at level 3; the third has no node
+        "q\tE_ARM_20130\t4\t2\t\t-\t0,1,2,3,4,5,6,7,8",
+        "q\tW_TSW_0001\t2\t3\t\t-\t0,1",        -- Buster Sword: 8 sockets from the start, no upgrade steps
+        "q\tW_TSW_7777\t1\t0\t1,2,1\t3,3,-1\t0",  -- two steps at level 3; the third has no node
         "i\tW_TSW_7777\t991001\t$Item_W_TSW_7777",
         "i\tM_MAG_777\t991002\tSomething",
         "l\tM_MAG_777\t0\t0\t8",
     }
     local s = tables.apply(data, links, table.concat(lines, "\n") .. "\n")
-    assert(s.equipment == 3 and s.items == 2 and s.added == 2 and s.changed == 3, s.changed .. " changed")
+    assert(s.equipment == 3 and s.items == 2 and s.links == 1)
+    s = tables.apply(data, links, "")                                   -- a vanilla game sends nothing
+    assert(s.equipment == 0 and s.items == 0 and s.links == 0)
     assert(model.layout(key("E_ARM_20130")).count == 8)
     local sword = model.layout(key("W_TSW_0001"), 1)
     assert(sword.count == 8 and sword.linked[0] and sword.linked[2] and not sword.linked[3])
@@ -68,6 +65,17 @@ do
     assert(model.layout(991001, 2).count == 1 and model.layout(991001, 10).count == 2, "a step with no node stays shut")
     assert(data.labels[991002] == "Something" and data.labels[991001] == nil and links.M_MAG_777.dest == 8)
     assert(data.equipment.W_TSW_0001.users[2] == 1)
+
+    -- A table that couldn't be read ("?") costs only its part: the sockets count, the rest stays as built in.
+    local old = data.equipment.W_GLV_0101
+    local steps, opens, users = table.concat(old.modify, ","), old.open, old.users
+    tables.apply(data, links, "q\tW_GLV_0101\t0\t2\t" .. steps .. "\t?\t?\n")
+    local row = data.equipment.W_GLV_0101
+    assert(row.double == 2 and row.open == opens and row.users == users)
+    -- other steps with unknown levels: the count is unknown, not guessed
+    tables.apply(data, links, "q\tW_GLV_0101\t0\t2\t1\t?\t?\n")
+    assert(model.layout(key("W_GLV_0101"), 5) == nil)
+    data.equipment.W_GLV_0101 = old
 end
 
 -- 3. Capture and apply keep all 8 on the armband and the weapon.
@@ -174,4 +182,63 @@ do
     wrong.entries[1].summon = { copy = plain, item = s.copies[plain].item }
     p = model.plan(s, wrong, names, {})
     assert(not p.ok and p.refusals[1]:find("can't go"))
+end
+
+-- 6. Gear only some can wear, gear guests have on, and a weapon a guest holds (Zack and Sephiroth Combat Fix: two
+-- bangles for those two only; Cloud's swords for them too).
+do
+    local s = fresh()
+    assert(s.guests and next(s.guests) == nil, "an old snapshot has no guest lines")
+    local with = assert(model.parse((function()
+        local f = assert(io.open(FIXTURES .. "snap-bbbcc974fbab.txt", "rb"))
+        local text = f:read("a"); f:close()
+        return (text:gsub("\nw\t", "\nn\t7\t300200\t100900\t-1\nw\t", 1))
+    end)()))
+    assert(with.guests[7].weapon == 300200 and with.guests[7].armor == 100900 and with.guests[7].accessory == -1)
+
+    local item = key("E_ARM_00010")
+    local id = 100900
+    s.gear[id] = { id = id, item = item, count = 1 }
+    local L = model.capture(s, { 0 }, "bangle", { armor = true })
+    L.entries[1].armor = { copy = id, item = item }
+    local p = model.plan(s, L, names, {})
+    assert(p.ok and #p.writes.gear == 1, "vanilla: Cloud can wear it")
+
+    -- the only one is on Zack: refused as a saved loadout, listed as missing by kind; a second one is free
+    s.guests[7] = { weapon = -1, armor = id, accessory = -1 }
+    p = model.plan(s, L, names, {})
+    assert(not p.ok and p.refusals[1]:find("is worn by character 7", 1, true), p.refusals[1])
+    local r, report = model.resolve(s, model.to_kinds(L), names, {})
+    assert(not r.entries[1].parts.armor and #report.missing == 1)
+    s.gear[id].count = 2
+    assert(model.plan(s, L, names, {}).ok)
+    r = model.resolve(s, model.to_kinds(L), names, {})
+    assert(r.entries[1].armor.copy == id)
+
+    -- now only Zack can wear it: Cloud keeps his armour and its Materia, and the preview says so
+    s.guests[7] = nil
+    local before = data.equipment.E_ARM_00010
+    data.equipment.E_ARM_00010 = { single = 0, double = 4, modify = {}, users = { 7 } }
+    p = model.plan(s, L, names, {})
+    assert(p.ok and #p.writes.gear == 0 and said(p.notes, "Cloud can't wear E_ARM_00010; the current armour stays."))
+    r, report = model.resolve(s, model.to_kinds(L), names, {})
+    assert(not r.entries[1].parts.armor and said(report.notes, "can't wear"))
+    s.members[0].armor = id                                     -- already on: left alone
+    p = model.plan(s, L, names, {})
+    assert(p.ok and #p.notes == 0)
+    data.equipment.E_ARM_00010 = before
+
+    -- Cloud's saved sword is in Zack's hands
+    s = fresh()
+    L = model.capture(s, { 0 }, "sword", { weapon = true })
+    local sword = L.entries[1].weapon.copy
+    local other
+    for wid in pairs(s.weapons) do if wid ~= sword and model.can_use(s, wid, 0) then other = wid end end
+    assert(other, "fixture: a second sword")
+    s.members[0].weapon = other
+    s.guests[7] = { weapon = sword, armor = -1, accessory = -1 }
+    p = model.plan(s, L, names, {})
+    assert(p.ok and #p.writes.gear == 0 and #p.writes.skills == 0 and said(p.notes, "is equipped on character 7"))
+    r = model.resolve(s, model.to_kinds(L), names, {})
+    assert(not r.entries[1].parts.weapon)
 end

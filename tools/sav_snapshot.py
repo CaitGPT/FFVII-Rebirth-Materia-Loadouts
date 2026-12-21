@@ -10,6 +10,7 @@ Snapshot format (tab-separated lines; the native helper writes the same; the has
     ml2  <hash>  <mode>
     m  <member> <level> <weapon level (int32 at +0xBC)> <weapon copy> <armour stack> <accessory stack> <summon copy>
        <materia menu open 0/1> <weapon sockets, 8 comma-separated> <armour sockets, 8 comma-separated>
+    n  <guest 7-14> <weapon copy> <armour stack> <accessory stack>   (only guests who have any)
     w  <weapon copy> <item key> <user bit mask> <weapon skills, 8 comma-separated>
     g  <armour/accessory stack> <item key> <count owned>
     c  <Materia copy> <item key> <ap> <level> <owner (16 = none)>
@@ -53,6 +54,11 @@ def snapshot(block: bytes, mode: int) -> str:
         lines.append("\t".join(str(v) for v in (
             "m", member, block[base], i32(block, base + 0xBC), weapon, armour, accessory,
             summon, int(flag(block, MENU_FLAGS[member])), ",".join(map(str, wsock)), ",".join(map(str, asock)))))
+    for guest in range(7, 15):
+        base = MEMBERS_AT + (mode * 15 + guest) * MEMBER_SIZE
+        worn = [i32(block, base + o) for o in (0x9C, 0xA0, 0xA8)]
+        if any(v > 0 for v in worn):
+            lines.append("\t".join(str(v) for v in ("n", guest, *worn)))
     for index in range(256):
         at = WEAPON_AT + index * 0x60
         if i32(block, at + 0x18) != 300000 + index:

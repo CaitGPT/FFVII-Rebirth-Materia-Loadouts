@@ -91,19 +91,22 @@ the preview saying so and listing anything missing.
 
 ## Other mods
 
-- **Mods that change sockets, weapons or Materia** (more sockets, any character using any weapon, new gear or Materia):
+- **Mods that change sockets, weapons or Materia** (more sockets, other characters using a weapon, new gear or Materia):
   the mod reads the game's tables as they are loaded, so it follows them. Saving says if a Materia sits in a socket the
   game doesn't show and so wasn't saved.
 - **Summon materia in weapon and armour slots** (our OG Summoning Mechanics): saved and applied like any other Materia.
   Without a mod that allows it, a loadout or code with one there leaves it out and says so.
 - A mod that adds sockets by changing the game's code instead of its tables isn't seen.
-- A loadout naming gear or Materia from a mod you've removed lists or refuses what's gone; nothing else is affected.
+- **Mods that put Zack or Sephiroth in the party** (Zack and Sephiroth Combat Fix): the other seven work as usual, with
+  that mod's sockets. Zack and Sephiroth have no loadouts of their own yet, and what they wear isn't taken.
+- A loadout naming gear or Materia from a mod you've removed lists or refuses what's gone. One naming a weapon skill the
+  game no longer has is refused.
 
 ## Known limits
 
 - Tested on the Epic Games and Steam versions 1.005 (Windows). Steam Deck (Proton) hasn't been tried.
 - Characters who aren't available at that point in the story are left out, after you agree in the preview.
-- Guests' Materia (flashback characters) is never taken.
+- Guests' Materia and gear (flashback characters) are never taken.
 - If another mod also adds a row to Materia & Equipment, the Loadouts row comes after it. When there are more rows
   than fit, the list scrolls.
 - The mod's texts follow the game's text language (Options > Language Text & Audio): English or Japanese; other

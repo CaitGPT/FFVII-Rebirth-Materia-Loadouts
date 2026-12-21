@@ -117,9 +117,30 @@ local function apply(s, L, opts, what, save)
     return plan
 end
 
+-- Free summon materia into random drawn sockets, empty or not (what was there goes back to the inventory).
+local function summons_in_sockets(s)
+    s.summons_anywhere = true
+    local spare = {}
+    for id, c in pairs(s.copies) do if c.owner == model.NO_OWNER and model.is_summon(c.item) then spare[#spare + 1] = id end end
+    table.sort(spare)
+    for _, m in ipairs(open_members(s)) do
+        for _, row in ipairs(model.ROWS) do
+            local n = model.socket_count(s, m, row)
+            if n > 0 and #spare > 0 and math.random(2) == 1 then
+                local slot, sockets = math.random(n), s.members[m].sockets[row]
+                if sockets[slot] > 0 then s.copies[sockets[slot]].owner = model.NO_OWNER end
+                sockets[slot] = table.remove(spare)
+                s.copies[sockets[slot]].owner = m
+                count("summon put in a socket")
+            end
+        end
+    end
+end
+
 local saves = {}
 for name, text in pairs(SNAPS) do
     local s, why = model.parse(text)
+    if s and SUMMONS then summons_in_sockets(s) end
     if s then saves[#saves + 1] = { name = name, s = s } else fail(name, "parse", why) end
 end
 table.sort(saves, function(a, b) return a.name < b.name end)

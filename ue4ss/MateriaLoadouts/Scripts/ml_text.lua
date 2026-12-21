@@ -190,6 +190,10 @@ M.WORDS = {
     no_longer_yours = { en = "{item} from this loadout is no longer yours.", ja = "この装備セットの{item}はもう持っていません。" }, -- ours
     cant_use_keeps = { en = "{who} can't use {weapon}; the current weapon stays.",
                        ja = "{who}は{weapon}を装備できないので、今の武器のままです。" },               -- ours
+    weapon_held = { en = "{item} is equipped on {holder}; {who}'s current weapon stays.",
+                    ja = "{item}は{holder}が装備しているので、{who}は今の武器のままです。" },          -- ours
+    cant_wear_keeps = { en = "{who} can't wear {item}; the current {part} stays.",
+                        ja = "{who}は{item}を装備できないので、今の{part}のままです。" },               -- ours
     worn_away = { en = "{item} is worn by {who}, who isn't available.", ja = "{item}は今は参加できない{who}が装備しています。" }, -- ours
     worn_by = { en = "{item} is worn by {who}.", ja = "{item}は{who}が装備しています。" },             -- ours
     own_too_few = { en = "You own {n} {item}, and this loadout needs more.",

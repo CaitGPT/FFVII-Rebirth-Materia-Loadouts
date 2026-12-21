@@ -61,25 +61,21 @@ end)()
 -- Socket counts, who can use what, and the items and Materia there are come from the tables the game has loaded, so
 -- other mods' changes count (issue 903). Read once, at the first look at the party (a hook in Materia & Equipment); the
 -- built-in vanilla copy stays for whatever can't be read.
-local tables_read, table_tries = false, 0
+local table_tries = 0
 local function load_tables()
-    if tables_read or table_tries >= 3 or type(MateriaLoadoutsNativeTables) ~= "function" then return end
+    if table_tries >= 3 or type(MateriaLoadoutsNativeTables) ~= "function" then return end
     table_tries = table_tries + 1
-    local start = os.clock()
-    local ok, text, notes = pcall(MateriaLoadoutsNativeTables)
+    local ok, text, notes, complete = pcall(MateriaLoadoutsNativeTables)
     if not ok or not text then
         log("tables: not read, using the built-in vanilla data: " .. tostring(ok and notes or text))
         return
     end
-    local applied, summary = pcall(tables_lib.apply, data, links, text)
-    if not applied then
-        log("tables: " .. tostring(summary))
-        return
-    end
-    tables_read = summary.equipment > 0 and summary.items > 0
-    log(string.format("tables: %d equipment rows (%d not as vanilla), %d items (%d new), %d Materia links; %s; %.1f ms",
-        summary.equipment, summary.changed, summary.items, summary.added, summary.links, tostring(notes),
-        (os.clock() - start) * 1000))
+    local start = os.clock()
+    local applied, taken = pcall(tables_lib.apply, data, links, text)
+    if complete then table_tries = 3 end      -- done; otherwise the next look tries again
+    log(string.format("tables: %s; %s; Lua %.1f ms", tostring(notes),
+        applied and string.format("took %d equipment, %d item, %d Materia rows", taken.equipment, taken.items, taken.links)
+        or ("not used: " .. tostring(taken)), (os.clock() - start) * 1000))
 end
 
 local function parse(text)
@@ -197,7 +193,7 @@ local function game_text(key)
     if type(v) ~= "string" or v == "" or v == key then return nil end
     return v
 end
-local MEMBER_EN = { [0] = "Cloud", "Barret", "Tifa", "Aerith", "Red XIII", "Yuffie", "Cait Sith" }
+local MEMBER_EN = { [0] = "Cloud", "Barret", "Tifa", "Aerith", "Red XIII", "Yuffie", "Cait Sith", "Zack", "Sephiroth" }
 local name_cache = {}
 local names = {
     member = function(m)
@@ -212,7 +208,9 @@ local names = {
             local id = data.items[key]
             -- the game's own name label: for 63 rows (mostly armour) it is another row's text, not "$Item_<row>"
             local label = data.labels and data.labels[key] or (id and ("$Item_" .. id))
-            name_cache[key] = (label and game_text(label)) or id or ("item " .. tostring(key))
+            -- another mod may put the words themselves there instead of a "$" key (Zack and Sephiroth Combat Fix)
+            local words = label and label:sub(1, 1) ~= "$" and label or nil
+            name_cache[key] = (label and game_text(label)) or words or id or ("item " .. tostring(key))
         end
         return name_cache[key]
     end,

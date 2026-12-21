@@ -730,7 +730,7 @@ function M.weapon_choices(model, state, L, m, names)
     local member = state.members[m]
     local list = {}
     for id, w in pairs(state.weapons) do
-        if model.can_use(state, id, m) then list[#list + 1] = { id = id, item = w.item } end
+        if model.can_use(state, id, m) and not model.weapon_holder(state, id, m) then list[#list + 1] = { id = id, item = w.item } end
     end
     table.sort(list, function(a, b)
         if (a.id == member.weapon) ~= (b.id == member.weapon) then return a.id == member.weapon end

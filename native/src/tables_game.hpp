@@ -6,10 +6,13 @@
 #include <Unreal/UObject.hpp>
 #include <Unreal/NameTypes.hpp>
 
+#include <iterator>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "tables.hpp"
+#include "tables_vanilla_lines.hpp"
 
 namespace MateriaLoadoutsNative::Tables
 {
@@ -46,22 +49,20 @@ namespace MateriaLoadoutsNative::Tables
             std::wstring wide;
             if (!TryName(index, number, &wide)) return false;
             out.clear();
-            for (wchar_t c : wide) {
-                if (c < 0x20 || c > 0x7E) return false;   // table, row and column names are plain ASCII
-                out.push_back(char(c));
-            }
+            // The names the mod looks for are plain ASCII; another mod's row with any other name is still a row.
+            for (wchar_t c : wide) out.push_back(c < 0x20 || c > 0x7E ? '?' : char(c));
             if (out.empty()) return false;
             seen.emplace(raw, out);
             return true;
         }
     };
 
-    inline bool DumpGameTable(const Spec& spec, Names& names, std::string& out, std::string& why)
+    inline bool OpenGameTable(int which, Names& names, Table& table, std::string& why)
     {
         std::wstring path = L"/Game/DataObject/Resident/";
-        for (const char* p = spec.table; *p; ++p) path.push_back(wchar_t(*p));
+        for (const char* p = TableName(which); *p; ++p) path.push_back(wchar_t(*p));
         path.push_back(L'.');
-        for (const char* p = spec.table; *p; ++p) path.push_back(wchar_t(*p));
+        for (const char* p = TableName(which); *p; ++p) path.push_back(wchar_t(*p));
         auto* object = RC::Unreal::UObjectGlobals::StaticFindObject<RC::Unreal::UObject*>(nullptr, nullptr, path.c_str());
         if (!object) { why = "not loaded"; return false; }
         const uintptr_t at = reinterpret_cast<uintptr_t>(object);
@@ -71,13 +72,10 @@ namespace MateriaLoadoutsNative::Tables
         auto attempt = [&](size_t offset) {
             uintptr_t content = 0;
             if (!SafeCopy(at + offset, &content, 8) || content < 0x10000 || (content & 7)) return false;
-            Table table;
             std::string problem;
-            if (!Open(content, read, name, table, problem) || !Dump(table, spec, out, problem)) {
-                if (problem != "not a table") why = problem;
-                return false;
-            }
-            return true;
+            if (Open(content, read, name, table, problem)) return true;
+            if (problem != "not a table") why = problem;
+            return false;
         };
         if (attempt(ContentAt)) return true;
         for (size_t offset = ContentFrom; offset < ContentTo; offset += 8)
@@ -85,14 +83,29 @@ namespace MateriaLoadoutsNative::Tables
         return false;
     }
 
-    // Every table the mod reads, as one text. notes says, per table that failed, why. False when none came through.
-    inline bool DumpGame(std::string& out, std::string& notes)
+    // The rows of the loaded tables that aren't vanilla's, as text, and a line for the log. False when no table opened;
+    // complete says all five came through.
+    inline bool ReadGame(std::string& out, std::string& notes, bool& complete)
     {
         Names names;
-        for (const Spec& spec : Specs()) {
-            std::string why;
-            if (!DumpGameTable(spec, names, out, why)) notes += std::string(notes.empty() ? "" : "; ") + spec.table + ": " + why;
+        Table opened[TableCount];
+        const Table* tables[TableCount]{};
+        std::string problems[TableCount];
+        bool any = false;
+        for (int i = 0; i < TableCount; ++i)
+            if (OpenGameTable(i, names, opened[i], problems[i])) { tables[i] = &opened[i]; problems[i].clear(); any = true; }
+        static const std::unordered_set<uint64_t> vanilla(std::begin(VanillaLines), std::end(VanillaLines));
+        Rows rows;
+        rows.vanilla = &vanilla;
+        Join(tables, rows, problems);
+        complete = true;
+        for (int i = 0; i < TableCount; ++i) {
+            notes += std::string(notes.empty() ? "" : ", ") + TableName(i) + " ";
+            if (!problems[i].empty()) { complete = false; notes += "NOT READ (" + problems[i] + ")"; continue; }
+            notes += std::to_string(rows.read[i]) + " rows";
+            if (i != WeaponUpgrade && i != PlayerTable) notes += " (" + std::to_string(rows.sent[i]) + " not as vanilla)";
         }
-        return !out.empty();
+        out = std::move(rows.text);
+        return any;
     }
 }

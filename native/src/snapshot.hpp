@@ -107,6 +107,15 @@ namespace MateriaLoadoutsNative
             o.ch('\t'); o.list(b, base + ArmorSockets, Sockets);
             o.ch('\n');
         }
+        // Guests' gear (Zack, Sephiroth): it comes out of the same weapons and stacks, so it isn't free to give away.
+        for (int m = Members; m < int(MembersPerSet); ++m) {
+            const size_t base = MemberRecords + (size_t(set) * MembersPerSet + m) * MemberSize;
+            const int32_t worn[3] = {I32(b, base + WeaponCopy), I32(b, base + ArmorCopy), I32(b, base + AccessoryCopy)};
+            if (worn[0] <= 0 && worn[1] <= 0 && worn[2] <= 0) continue;
+            o.s.append("n\t"); o.num(m);
+            for (int32_t id : worn) { o.ch('\t'); o.num(id); }
+            o.ch('\n');
+        }
         for (int i = 0; i < MaxWeapons; ++i) {
             if (!IsWeapon(b, WeaponBase + i)) continue;
             const size_t at = WeaponRecords + size_t(i) * WeaponSize;

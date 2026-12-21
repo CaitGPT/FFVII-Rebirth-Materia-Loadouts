@@ -26,8 +26,9 @@ at a weapon level set by the weapon's upgrade tree. The rule matches every weapo
 Other mods change these tables, so the helper reads the ones the game has loaded: Equipment, WeaponUpgrade, Item,
 Materia and PlayerTable (`native/src/tables.hpp`). A table in memory is the same image as in the game's files with its
 names filled in, so the reader is checked offline against the vanilla files, where it must give exactly the built-in
-data (`tests/tables_vanilla.py`). It reads once per session; anything it can't read keeps the built-in vanilla copy
-(`ml_data.lua`), and the UE4SS log says which was used.
+data (`tests/tables_vanilla.py`). It reads once per session, joins the tables itself and hands Lua only the rows that differ
+from vanilla (by hash, `tables_vanilla_lines.hpp`): joining every row in Lua took 70-170 ms in our offline test, on the
+game thread. Anything it can't read keeps the built-in vanilla copy (`ml_data.lua`), and the UE4SS log says which was used.
 
 ## Applying
 

@@ -9,6 +9,11 @@
   saved and applied. Without such a mod they're left out and the preview says so, instead of the whole loadout being
   refused.
 - Saving says which Materia was left out when one sits in a socket the game doesn't show.
+- **Zack's and Sephiroth's gear is never handed out.** The armour and accessories they wear come out of the same stock
+  as yours; a loadout or code could count them as free. This also applies without other mods.
+- Armour and accessories only some characters can wear (a mod can add them) stay off everyone else, and a weapon another
+  character holds isn't taken; the preview says so.
+- If an apply fails part way, sockets the game emptied while changing gear or Summons are filled again too.
 
 ## 1.0.3
 

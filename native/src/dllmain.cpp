@@ -88,6 +88,8 @@ namespace MateriaLoadoutsNative
         std::condition_variable file_wake;
         std::deque<std::pair<std::wstring, std::string>> file_queue;
         std::string file_status{"none"};
+        // Whether summon materia may go in normal slots (summon_mod.hpp), looked up again on the same thread.
+        bool summons_anywhere{}, summons_known{}, summons_check{};
     };
     State* g{};
 
@@ -457,12 +459,16 @@ namespace MateriaLoadoutsNative
         std::vector<Write> writes;
         bool touched[Members]{};
         // Sockets go through the game's own transaction (below); start from what each character has now.
-        int32_t target[Members][2][Sockets];
-        for (int m = 0; m < Members; ++m)
-            for (int r = 0; r < 2; ++r)
-                for (int k = 0; k < Sockets; ++k)
-                    target[m][r][k] = I32(block, MemberRecords + (size_t(set) * MembersPerSet + m) * MemberSize +
-                                                 (r == 0 ? WeaponSockets : ArmorSockets) + 4 * size_t(k));
+        int32_t target[Members][2][Sockets], old_sockets[Members][2][Sockets];
+        auto read_sockets = [&](const std::vector<uint8_t>& from, int32_t (&into)[Members][2][Sockets]) {
+            for (int m = 0; m < Members; ++m)
+                for (int r = 0; r < 2; ++r)
+                    for (int k = 0; k < Sockets; ++k)
+                        into[m][r][k] = I32(from, MemberRecords + (size_t(set) * MembersPerSet + m) * MemberSize +
+                                                  (r == 0 ? WeaponSockets : ArmorSockets) + 4 * size_t(k));
+        };
+        read_sockets(block, target);
+        read_sockets(block, old_sockets);
         std::vector<std::pair<int32_t, int>> owners;   // what each moved copy's owner byte must say afterwards
         struct Gear { int member; char field; int32_t id; };
         std::vector<Gear> gear;                        // through the game's own equip functions, in plan order
@@ -536,6 +542,15 @@ namespace MateriaLoadoutsNative
         for (int m = 0; m < Members; ++m)
             for (int f = 0; f < 3; ++f) old_gear[m][f] = I32(block, field_at(m, fields[f]));
         void* manager{};
+        // Last in every undo: a gear or Summon change can empty sockets on its own (fewer sockets; a summon materia
+        // that was in one), and putting the gear and the Summons back doesn't refill them.
+        auto sockets_undo = [&]() {
+            std::vector<uint8_t> now(BlockSpan);
+            std::string ignored;
+            const std::string said = g->last_apply;
+            if (Copy(now.data(), save, BlockSpan)) SocketTransaction(old_sockets, now, set, ignored);
+            g->last_apply = said;
+        };
         auto gear_undo = [&]() {
             std::vector<uint8_t> now(BlockSpan);
             if (!manager || !Copy(now.data(), save, BlockSpan)) return;
@@ -556,11 +571,12 @@ namespace MateriaLoadoutsNative
                 if (gear_ok && I32(now, field_at(gc.member, gc.field)) != gc.id) gear_ok = false;
             if (!gear_ok) {
                 gear_undo();
+                sockets_undo();
                 return refuse("the game didn't take the equipment change; the old equipment was put back");
             }
             ++g->gear_changes;
             // the Materia step starts from what the game left (an equip can empty sockets past the new socket count)
-            if (!Copy(block.data(), save, BlockSpan)) { gear_undo(); return refuse("couldn't read the game's memory"); }
+            if (!Copy(block.data(), save, BlockSpan)) { gear_undo(); sockets_undo(); return refuse("couldn't read the game's memory"); }
         }
         // Summon slots through the game's own functions (a direct write left the stats stale, turn 14). Empty first
         // every slot that changes and every other holder of a copy that moves, then equip; afterwards each slot must be
@@ -577,7 +593,18 @@ namespace MateriaLoadoutsNative
                 if (I32(now, summon_at(m)) != old_summon[m] && old_summon[m] != -1) SummonSet(manager, uint8_t(m), old_summon[m]);
         };
         if (!summons.empty()) {
-            if (!manager && (!CallManager(manager) || !manager)) { gear_undo(); return refuse("the game's equipment manager isn't there"); }
+            if (!manager && (!CallManager(manager) || !manager)) { gear_undo(); sockets_undo(); return refuse("the game's equipment manager isn't there"); }
+            // A summon materia on its way from a weapon or armour socket leaves it first, through the game's own edit:
+            // equipping it to the Summon slot takes it out of another character's socket but not out of the same
+            // character's (OG Summoning Mechanics hooks that; without it the copy would be in both for a moment).
+            int32_t clear[Members][2][Sockets];
+            read_sockets(block, clear);
+            for (auto& member : clear)
+                for (auto& row : member)
+                    for (int32_t& copy : row)
+                        for (const auto& [to, summon] : summons) if (summon != -1 && copy == summon) copy = -1;
+            std::string clear_why;
+            if (!SocketTransaction(clear, block, set, clear_why)) { gear_undo(); sockets_undo(); return refuse(clear_why); }
             bool summon_ok = true;
             for (const auto& [member, copy] : summons) {
                 if (!summon_ok) break;
@@ -594,10 +621,11 @@ namespace MateriaLoadoutsNative
             if (!summon_ok) {
                 summon_undo();
                 gear_undo();
+                sockets_undo();
                 return refuse("the game didn't take the Summon change; the old equipment was put back");
             }
             ++g->summon_changes;
-            if (!Copy(block.data(), save, BlockSpan)) { summon_undo(); gear_undo(); return refuse("couldn't read the game's memory"); }
+            if (!Copy(block.data(), save, BlockSpan)) { summon_undo(); gear_undo(); sockets_undo(); return refuse("couldn't read the game's memory"); }
         }
         // Write everything, then read the block back and confirm each value; on any mismatch put the old values back.
         std::vector<Write> undo;
@@ -618,6 +646,7 @@ namespace MateriaLoadoutsNative
                 it->byte ? Store8(save + it->at, uint8_t(it->value)) : Store32(save + it->at, it->value);
             summon_undo();
             gear_undo();
+            sockets_undo();
             return refuse("the game's memory didn't take the change; nothing was kept");
         }
         // Sockets: the game's own transaction, all characters at once; nothing is committed unless every
@@ -628,6 +657,7 @@ namespace MateriaLoadoutsNative
                 it->byte ? Store8(save + it->at, uint8_t(it->value)) : Store32(save + it->at, it->value);
             summon_undo();
             gear_undo();
+            sockets_undo();
             return refuse(tx_why);
         }
         // Weapon skills: the records are written (above, as the game's setter stores them); now the game's own block
@@ -694,13 +724,34 @@ namespace MateriaLoadoutsNative
     }
 
     // ---- File writes, off the game thread ----
+    // The mod's files beside this one (summon_mod.hpp).
+    bool SummonsAllowed()
+    {
+        HMODULE self{};
+        wchar_t path[1024]{};
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                reinterpret_cast<LPCWSTR>(&SummonsAllowed), &self) ||
+            !GetModuleFileNameW(self, path, 1023))
+            return false;
+        // ...\Mods\MateriaLoadoutsNative\dlls\main.dll
+        return SummonMod::AllowsAnySlot(std::filesystem::path(path).parent_path().parent_path().parent_path());
+    }
+
     void FileWorker()
     {
         for (;;) {
             std::pair<std::wstring, std::string> job;
             {
                 std::unique_lock lock(g->file_mutex);
-                g->file_wake.wait(lock, [] { return !g->file_queue.empty(); });
+                g->file_wake.wait(lock, [] { return !g->file_queue.empty() || g->summons_check; });
+                if (g->summons_check) {
+                    lock.unlock();
+                    const bool allowed = SummonsAllowed();
+                    lock.lock();
+                    g->summons_anywhere = allowed;
+                    g->summons_check = false;
+                    continue;
+                }
                 job = std::move(g->file_queue.front());
                 g->file_queue.pop_front();
                 // Only the newest write of the same file matters.
@@ -939,36 +990,40 @@ namespace MateriaLoadoutsNative
         return 2;
     }
 
-    // MateriaLoadoutsNativeTables() -> the loaded game tables as text lines (tables.hpp) and, when a table couldn't be
-    // read, why; nil and why when none could. Once per session, from a hook on the game thread.
+    // MateriaLoadoutsNativeTables() -> the rows of the loaded game tables that aren't vanilla's, as text lines
+    // (tables.hpp; empty when nothing was changed), a line for the log, and whether all five tables came through. The
+    // text is nil when none could be read. Once per session, from a hook on the game thread.
     int LuaTables(const RC::LuaMadeSimple::Lua& lua)
     {
         std::lock_guard guard(g->mutex);
         std::string out, notes;
+        bool complete = false;
         const auto start = std::chrono::steady_clock::now();
-        const bool ok = Tables::DumpGame(out, notes);
-        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
-        notes += std::string(notes.empty() ? "" : "; ") + "read in " + std::to_string(ms) + " ms";
+        const bool ok = Tables::ReadGame(out, notes, complete);
+        const auto us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count();
+        notes += "; native " + std::to_string(us) + " us";
         if (ok) lua.set_string(out);
         else lua.set_nil();
         lua.set_string(notes);
-        return 2;
+        lua.set_bool(ok && complete);
+        return 3;
     }
 
     // MateriaLoadoutsNativeSummonsAnywhere() -> true when an installed mod lets summon materia go in weapon and armour
-    // slots. Looked up once (files beside this mod).
+    // slots. The first call reads the files; later ones answer at once and have the helper's own thread look again, so
+    // a setting changed while the game runs counts from the next press.
     int LuaSummonsAnywhere(const RC::LuaMadeSimple::Lua& lua)
     {
-        static const bool allowed = [] {
-            HMODULE self{};
-            wchar_t path[1024]{};
-            if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                                    reinterpret_cast<LPCWSTR>(&LuaSummonsAnywhere), &self) ||
-                !GetModuleFileNameW(self, path, 1023))
-                return false;
-            // ...\Mods\MateriaLoadoutsNative\dlls\main.dll
-            return SummonMod::AllowsAnySlot(std::filesystem::path(path).parent_path().parent_path().parent_path());
-        }();
+        std::unique_lock lock(g->file_mutex);
+        if (!g->summons_known) {
+            g->summons_anywhere = SummonsAllowed();
+            g->summons_known = true;
+        } else {
+            g->summons_check = true;
+            g->file_wake.notify_one();
+        }
+        const bool allowed = g->summons_anywhere;
+        lock.unlock();
         lua.set_bool(allowed);
         return 1;
     }

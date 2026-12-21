@@ -29,7 +29,8 @@ function M.parse(text)
     -- One pattern per line kind over the whole text (no per-line split tables): the parse runs on the game thread.
     local hash, set = text:match("^ml2\t(%x+)\t(%-?%d+)")
     if not hash then return nil, "unknown snapshot format" end
-    local state = { hash = hash, set = tonumber(set), members = {}, copies = {}, weapons = {}, gear = {} }
+    local state = { hash = hash, set = tonumber(set), members = {}, copies = {}, weapons = {}, gear = {},
+                    guests = {} }
     local tn = tonumber
     for id, item, ap, level, owner in text:gmatch("\nc\t(%-?%d+)\t(%-?%d+)\t(%-?%d+)\t(%-?%d+)\t(%-?%d+)") do
         id = tn(id)
@@ -51,6 +52,9 @@ function M.parse(text)
             accessory = tn(accessory), summon = tn(summon), open = open == "1",
             sockets = { weapon = ints(ws), armor = ints(as) },
         }
+    end
+    for m, weapon, armor, accessory in text:gmatch("\nn\t(%d+)\t(%-?%d+)\t(%-?%d+)\t(%-?%d+)") do
+        state.guests[tn(m)] = { weapon = tn(weapon), armor = tn(armor), accessory = tn(accessory) }
     end
     if state.set ~= 0 then return nil, "set" end
     for m = 0, M.MEMBERS - 1 do
@@ -93,16 +97,52 @@ end
 function M.weapon_item(state, copy) local w = copy and state.weapons[copy]; return w and w.item or nil end
 function M.gear_item(state, stack) local g = stack and state.gear[stack]; return g and g.item or nil end
 
+local function users_have(row, m)
+    if not row.users then return true end
+    for _, u in ipairs(row.users) do if u == m then return true end end
+    return false
+end
+
 -- Whether character m can equip weapon copy `copy`: the Equipment table's CanEquip list (the copy's own bit mask at
 -- +0x22 is 0 for most characters in some saves, so it isn't used).
 function M.can_use(state, copy, m)
     local w = state.weapons[copy]
     local id = w and M.item_id(w.item)
     local row = id and data.equipment[id]
-    if not row then return false end
-    if not row.users then return true end
-    for _, u in ipairs(row.users) do if u == m then return true end end
-    return false
+    return row ~= nil and users_have(row, m)
+end
+
+-- The same for an armour or accessory item. In the vanilla game everyone can wear all of them; a mod can change that
+-- (Zack and Sephiroth Combat Fix turns two bangles into armour only those two can wear). An item the table doesn't
+-- have is left to the game.
+function M.can_wear(item, m)
+    local id = M.item_id(item)
+    local row = id and data.equipment[id]
+    return row == nil or users_have(row, m)
+end
+-- Guests (Zack, Sephiroth) wear armour and accessories out of the player's stacks, in every save looked at, and with a
+-- mod that puts them in the party, whatever the player gave them. How many of a stack are theirs, and one of them.
+function M.guests_wear(state, stack)
+    local n, who = 0, nil
+    for m = M.MEMBERS, 14 do
+        local g = state.guests[m]
+        for part in pairs(M.GEAR) do
+            if g and g[part] == stack then n = n + 1; who = who or m end
+        end
+    end
+    return n, who
+end
+-- Who else holds weapon copy `copy` now, or nil. In the vanilla game nobody can (each weapon is one character's); mods
+-- let Zack and Sephiroth use Cloud's swords.
+function M.weapon_holder(state, copy, m)
+    for other = 0, 14 do
+        local r = other ~= m and (state.members[other] or state.guests[other])
+        if r and r.weapon == copy then return other end
+    end
+end
+local function cant_wear(names, m, part, item)
+    return T("cant_wear_keeps", { who = names.member(m), item = names.item(item),
+                                  part = T(part == "armor" and "armour_lc" or "accessory_lc") })
 end
 
 -- The socket layout of a weapon or armour (by item key) at a weapon level: count, and linked[k] for the pair
@@ -553,7 +593,7 @@ function M.plan(state, loadout, names, options)
         -- character, so the player chooses which of the target's own weapons they get). Its own skills stay.
         local chosen = options.weapons and options.weapons[t]
         if chosen then
-            if not state.weapons[chosen] or not M.can_use(state, chosen, t) then
+            if not state.weapons[chosen] or not M.can_use(state, chosen, t) or M.weapon_holder(state, chosen, t) then
                 refuse(T("cant_use_picked", { who = names.member(t) }))
             else
                 g.weapon = chosen
@@ -564,6 +604,9 @@ function M.plan(state, loadout, names, options)
                 refuse(T("no_longer_yours", { item = names.item(e.weapon.item) }))
             elseif not M.can_use(state, e.weapon.copy, t) then
                 note(T("cant_use_keeps", { who = names.member(t), weapon = names.item(w.item) }))
+            elseif M.weapon_holder(state, e.weapon.copy, t) then
+                note(T("weapon_held", { item = names.item(w.item), who = names.member(t),
+                                        holder = names.member(M.weapon_holder(state, e.weapon.copy, t)) }))
             else
                 g.weapon = e.weapon.copy
                 if e.skills then
@@ -582,6 +625,8 @@ function M.plan(state, loadout, names, options)
                 local stack = state.gear[want.copy]
                 if not stack or stack.item ~= want.item then
                     refuse(T("no_longer_yours", { item = names.item(want.item) }))
+                elseif want.copy ~= member[part] and not M.can_wear(want.item, t) then
+                    note(cant_wear(names, t, part, want.item))
                 else
                     g[part] = want.copy
                 end
@@ -625,7 +670,8 @@ function M.plan(state, loadout, names, options)
     for id, list in pairs(worn) do
         local stack = state.gear[id]
         local count = stack and stack.count or 0
-        local excess = #list - count
+        local theirs, guest = M.guests_wear(state, id)
+        local excess = #list - (count - theirs)
         if excess > 0 then
             table.sort(list, function(x, y)
                 local gx, gy = giving[x.member] or 0, giving[y.member] or 0
@@ -653,7 +699,9 @@ function M.plan(state, loadout, names, options)
                     excess = excess - 1
                 end
             end
-            if excess > 0 then
+            if excess > 0 and guest then
+                refuse(T("worn_away", { item = names.item(stack and stack.item or 0), who = names.member(guest) }))
+            elseif excess > 0 then
                 refuse(T("own_too_few", { n = count, item = names.item(stack and stack.item or 0) }))
             end
         end
@@ -973,7 +1021,7 @@ local function resolve_once(state, loadout, names, options)
                 for id, w in pairs(state.weapons) do
                     if w.item == e.weapon.item then
                         owned = true
-                        if M.can_use(state, id, t) then found = id end
+                        if M.can_use(state, id, t) and not M.weapon_holder(state, id, t) then found = id end
                     end
                 end
                 if owned and not found then
@@ -998,8 +1046,11 @@ local function resolve_once(state, loadout, names, options)
                 local want = e[part]
                 if out.parts[part] and want then
                     local found
-                    for id, g in pairs(state.gear) do if g.item == want.item and g.count > 0 then found = id end end
-                    if found then
+                    for id, g in pairs(state.gear) do if g.item == want.item and g.count > M.guests_wear(state, id) then found = id end end
+                    if found and found ~= member[part] and not M.can_wear(want.item, t) then
+                        add(report.notes, cant_wear(names, t, part, want.item))
+                        out.parts[part] = false
+                    elseif found then
                         out[part] = { copy = found, item = want.item }
                         if part == "armor" then armor_item = want.item end
                     else
@@ -1178,7 +1229,7 @@ function M.check(state, before)
         end
     end
     for id, n in pairs(worn) do
-        if not state.gear[id] or n > state.gear[id].count then return false, "gear " .. id .. " worn " .. n .. " times" end
+        if not state.gear[id] or n + M.guests_wear(state, id) > state.gear[id].count then return false, "gear " .. id .. " worn " .. n .. " times" end
     end
     for copy, c in pairs(state.copies) do
         if c.owner < M.MEMBERS and seen[copy] == nil then return false, "copy " .. copy .. " owned but in no socket" end

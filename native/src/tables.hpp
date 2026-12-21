@@ -7,15 +7,24 @@
 // max}, one fixed-size struct per row with the columns in record order. A pointer is (offset from itself << 1) | 1.
 // A column named "*_Array" is {pointer, count, max} of its type. Strings are {pointer, count with NUL, max} UTF-16.
 //
+// The joining is done here, not in Lua, and only rows that differ from the vanilla tables are handed over (Rows below):
+// passing every row to Lua and joining there took 70-170 ms offline, far over the hook budget.
+//
 // Read only. Memory goes through the caller's reader (SEH-guarded in the game, bounds-checked in the test), every
 // count is bounded, and anything unexpected fails the whole table: the Lua side then keeps its built-in vanilla data.
 // No UE4SS or Windows dependency, so native/test/tables_test.cpp runs it on the vanilla files offline.
 #pragma once
+#include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <initializer_list>
+#include <map>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace MateriaLoadoutsNative::Tables
@@ -36,8 +45,19 @@ namespace MateriaLoadoutsNative::Tables
         int32_t rows = 0;
         size_t stride = 0;
         std::vector<Column> columns;
+        std::vector<uint8_t> key_bytes, entry_bytes;   // the keys and rows, copied once: a guarded read per field adds up
 
-        template <class T> bool Get(uintptr_t at, T& out) const { return read(at, &out, sizeof(T)); }
+        static bool Cached(const std::vector<uint8_t>& bytes, uintptr_t from, uintptr_t at, void* out, size_t n)
+        {
+            if (at < from || n > bytes.size() || at - from > bytes.size() - n) return false;
+            std::memcpy(out, bytes.data() + (at - from), n);
+            return true;
+        }
+        template <class T> bool Get(uintptr_t at, T& out) const
+        {
+            return Cached(entry_bytes, entries, at, &out, sizeof(T)) || Cached(key_bytes, keys, at, &out, sizeof(T)) ||
+                   read(at, &out, sizeof(T));
+        }
         bool Pointer(uintptr_t at, uintptr_t& out) const
         {
             int64_t p = 0;
@@ -106,6 +126,13 @@ namespace MateriaLoadoutsNative::Tables
             t.columns.push_back(std::move(c));
         }
         t.stride = (offset + widest - 1) / widest * widest;
+        std::vector<uint8_t> key_bytes(20 * size_t(rows)), entry_bytes(t.stride * size_t(rows));
+        if (!read(t.keys, key_bytes.data(), key_bytes.size()) || !read(t.entries, entry_bytes.data(), entry_bytes.size())) {
+            why = "rows unreadable";
+            return false;
+        }
+        t.key_bytes = std::move(key_bytes);
+        t.entry_bytes = std::move(entry_bytes);
         return true;
     }
 
@@ -176,48 +203,203 @@ namespace MateriaLoadoutsNative::Tables
         return true;
     }
 
-    // What the mod reads of each table: the line tag, the columns, and which rows (by name prefix; none: all).
-    struct Spec { const char* table; char tag; std::vector<const char*> columns; std::vector<const char*> prefixes; };
-    inline const std::vector<Spec>& Specs()
+    // ---- What the mod needs, joined ----
+    // Lines, tab-separated, lists comma-separated:
+    //   q <row> <single> <double> <modify> <open> <users>    Equipment (weapons, armour, accessories)
+    //       open: per modify step, the weapon level it opens at (-1: never); "-" when the row has no steps to open;
+    //       "?" when WeaponUpgrade couldn't be read. users: PlayerType numbers; "?" when PlayerTable couldn't be read.
+    //   i <row> <unique id> <name label>                     Item (those and Materia)
+    //   l <row> <type> <src flag> <dest flag>                Materia
+    enum Which { Equipment, WeaponUpgrade, Item, Materia, PlayerTable, TableCount };
+    inline const char* TableName(int which)
     {
-        static const std::vector<Spec> specs = {
-            {"Equipment", 'q', {"MateriaSlotSingle", "MateriaSlotDouble", "MateriaSlotModify_Array", "CanEquip_Array"},
-             {"W_", "E_ARM_", "E_ACC_"}},
-            {"WeaponUpgrade", 'u', {"WeaponID", "OpenTreeLevel", "SkillEffectType_Array", "SkillEffectValue_Array"}, {}},
-            {"Item", 'i', {"UniqueId", "ItemNameLabel"}, {"W_", "E_ARM_", "E_ACC_", "M_"}},
-            {"Materia", 'l', {"MateriaType", "LinkSrcFlag", "LinkDestFlag"}, {"M_"}},
-            {"PlayerTable", 'p', {"PlayerType"}, {}},
-        };
-        return specs;
+        static const char* const names[TableCount] = {"Equipment", "WeaponUpgrade", "Item", "Materia", "PlayerTable"};
+        return names[which];
+    }
+    constexpr int32_t SlotSkill = 115;   // SkillEffectType "Materia slot" on an upgrade-tree node
+
+    // FNV-1a, for the list of vanilla lines (tables_vanilla_lines.hpp).
+    inline uint64_t LineHash(const char* p, size_t n)
+    {
+        uint64_t h = 0xCBF29CE484222325ull;
+        for (size_t i = 0; i < n; ++i) h = (h ^ uint8_t(p[i])) * 0x100000001B3ull;
+        return h;
     }
 
-    // Appends "<tag>\t<row name>\t<column>...\n" per row. False (nothing appended) when a column is missing or a row
-    // can't be read.
-    inline bool Dump(const Table& t, const Spec& spec, std::string& out, std::string& why)
+    struct Rows
     {
-        std::vector<const Column*> columns;
-        for (const char* wanted : spec.columns) {
-            const Column* c = t.Find(wanted);
-            if (!c) { why = std::string("no column ") + wanted; return false; }
-            columns.push_back(c);
+        std::string text;                         // the lines that aren't vanilla's
+        int read[TableCount]{}, sent[TableCount]{};
+        const std::unordered_set<uint64_t>* vanilla = nullptr;   // null: every line is sent (the offline check)
+
+        void Emit(int which, const std::string& line)
+        {
+            ++read[which];
+            if (vanilla && vanilla->count(LineHash(line.data(), line.size()))) return;
+            ++sent[which];
+            text += line;
+            text.push_back('\n');
         }
-        std::string text, row;
+    };
+
+    inline bool StartsWith(const std::string& s, const char* p) { return s.rfind(p, 0) == 0; }
+    inline bool IsGearRow(const std::string& s) { return StartsWith(s, "W_") || StartsWith(s, "E_ARM_") || StartsWith(s, "E_ACC_"); }
+
+    // Finds the columns, in order. False and why when one is missing.
+    inline bool Columns(const Table& t, std::initializer_list<const char*> wanted, std::vector<const Column*>& out, std::string& why)
+    {
+        out.clear();
+        for (const char* w : wanted) {
+            const Column* c = t.Find(w);
+            if (!c) { why = std::string("no column ") + w; return false; }
+            out.push_back(c);
+        }
+        return true;
+    }
+
+    inline std::vector<std::string> Split(const std::string& csv)
+    {
+        std::vector<std::string> out;
+        for (size_t at = 0; !csv.empty() && at <= csv.size();) {
+            const size_t end = std::min(csv.find(',', at), csv.size());
+            out.push_back(csv.substr(at, end - at));
+            at = end + 1;
+        }
+        return out;
+    }
+    inline int Int(const std::string& s) { return int(std::strtol(s.c_str(), nullptr, 10)); }
+
+    // Per weapon, the level each modify step opens at: the upgrade tree's "Materia slot" nodes in tree order (row
+    // <weapon>_<core>_<node>), each at its core's level (the core's node 0 holds OpenTreeLevel). Names are looked up only
+    // for rows that matter: most of the 3,338 are neither.
+    inline bool SocketSteps(const Table& t, std::map<std::string, std::vector<int>>& steps, int& rows, std::string& why)
+    {
+        std::vector<const Column*> c;
+        if (!Columns(t, {"WeaponID", "OpenTreeLevel", "SkillEffectType_Array", "SkillEffectValue_Array"}, c, why)) return false;
+        struct Node { std::string row, weapon; int core, sockets; };
+        std::vector<Node> nodes;
+        std::map<std::pair<std::string, int>, int> core_level;
+        std::string level, types, values, row, weapon;
+        for (int32_t i = 0; i < t.rows; ++i) {
+            int32_t entry = 0;
+            level.clear(); types.clear(); values.clear(); weapon.clear();
+            const bool ok = t.Get(t.keys + 20 * size_t(i) + 8, entry) && entry >= 0 && entry < t.rows &&
+                            Field(t, entry, *c[1], level) && Field(t, entry, *c[2], types);
+            if (!ok) { why = "row " + std::to_string(i) + " unreadable"; return false; }
+            int sockets = 0;
+            const std::vector<std::string> kinds = Split(types);
+            if (std::find(kinds.begin(), kinds.end(), std::to_string(SlotSkill)) != kinds.end()) {
+                if (!Field(t, entry, *c[3], values)) { why = "row " + std::to_string(i) + " unreadable"; return false; }
+                const std::vector<std::string> amounts = Split(values);
+                for (size_t k = 0; k < kinds.size() && k < amounts.size(); ++k)
+                    if (Int(kinds[k]) == SlotSkill) sockets += std::max(0, std::min(16, Int(amounts[k])));
+            }
+            const int opens = Int(level);
+            if (!opens && !sockets) continue;
+            if (!t.RowName(i, row, entry) || !Field(t, entry, *c[0], weapon)) { why = "row " + std::to_string(i) + " unreadable"; return false; }
+            const size_t b = row.rfind('_'), a = b == std::string::npos || !b ? std::string::npos : row.rfind('_', b - 1);
+            auto digits = [&](size_t from, size_t to) {
+                return from < to && std::all_of(row.begin() + from, row.begin() + to, [](unsigned char ch) { return std::isdigit(ch); });
+            };
+            if (a == std::string::npos || !digits(a + 1, b) || !digits(b + 1, row.size())) continue;
+            const int core = Int(row.substr(a + 1, b - a - 1)), node = Int(row.substr(b + 1));
+            if (node == 0) core_level[{weapon, core}] = opens;
+            if (sockets) nodes.push_back({row, weapon, core, sockets});
+        }
+        std::sort(nodes.begin(), nodes.end(), [](const Node& x, const Node& y) { return x.row < y.row; });
+        for (const Node& n : nodes) {
+            const auto at = core_level.find({n.weapon, n.core});
+            steps[n.weapon].insert(steps[n.weapon].end(), size_t(n.sockets), at == core_level.end() ? 0 : at->second);
+        }
+        rows = t.rows;
+        return true;
+    }
+
+    inline bool PlayerKinds(const Table& t, std::map<std::string, int>& kinds, int& rows, std::string& why)
+    {
+        std::vector<const Column*> c;
+        if (!Columns(t, {"PlayerType"}, c, why)) return false;
+        std::string row, value;
+        for (int32_t i = 0; i < t.rows; ++i) {
+            int32_t entry = 0;
+            value.clear();
+            if (!t.RowName(i, row, entry) || !Field(t, entry, *c[0], value)) { why = "row " + std::to_string(i) + " unreadable"; return false; }
+            kinds[row] = Int(value);
+        }
+        rows = t.rows;
+        return !kinds.empty();
+    }
+
+    // Runs one table's rows through `line`, which appends the fields after "<tag>\t<row>" and says whether it could.
+    template <class Wanted, class Line>
+    bool Each(const Table& t, int which, char tag, Rows& out, std::string& why, Wanted&& wanted, Line&& line)
+    {
+        Rows mine;
+        mine.vanilla = out.vanilla;
+        std::string row, text;
         for (int32_t i = 0; i < t.rows; ++i) {
             int32_t entry = 0;
             if (!t.RowName(i, row, entry)) { why = "row " + std::to_string(i) + " unreadable"; return false; }
-            bool wanted = spec.prefixes.empty();
-            for (const char* p : spec.prefixes) wanted = wanted || row.rfind(p, 0) == 0;
-            if (!wanted) continue;
-            text.push_back(spec.tag);
-            text.push_back('\t');
+            if (!wanted(row)) continue;
+            text.assign({tag, '\t'});
             text += row;
-            for (const Column* c : columns) {
-                text.push_back('\t');
-                if (!Field(t, entry, *c, text)) { why = row + "." + c->name + " unreadable"; return false; }
-            }
-            text.push_back('\n');
+            if (!line(entry, row, text)) { why = row + " unreadable"; return false; }
+            mine.Emit(which, text);
         }
-        out += text;
+        out.text += mine.text;
+        out.read[which] = mine.read[which];
+        out.sent[which] = mine.sent[which];
         return true;
+    }
+
+    // Every table that opened (null: it didn't), as lines. problems[which] says why a table gave nothing. An unreadable
+    // table costs only its own part: the Lua side keeps its built-in vanilla data for that.
+    inline void Join(const Table* const (&tables)[TableCount], Rows& out, std::string (&problems)[TableCount])
+    {
+        std::map<std::string, std::vector<int>> steps;
+        std::map<std::string, int> kinds;
+        const bool have_steps = tables[WeaponUpgrade] && SocketSteps(*tables[WeaponUpgrade], steps, out.read[WeaponUpgrade], problems[WeaponUpgrade]);
+        const bool have_kinds = tables[PlayerTable] && PlayerKinds(*tables[PlayerTable], kinds, out.read[PlayerTable], problems[PlayerTable]);
+        std::vector<const Column*> c;
+        if (const Table* t = tables[Equipment]; t && Columns(*t, {"MateriaSlotSingle", "MateriaSlotDouble", "MateriaSlotModify_Array", "CanEquip_Array"}, c, problems[Equipment]))
+            Each(*t, Equipment, 'q', out, problems[Equipment], IsGearRow, [&](int32_t entry, const std::string& row, std::string& text) {
+                std::string modify, users;
+                text.push_back('\t');
+                if (!Field(*t, entry, *c[0], text)) return false;
+                text.push_back('\t');
+                if (!Field(*t, entry, *c[1], text) || !Field(*t, entry, *c[2], modify) || !Field(*t, entry, *c[3], users)) return false;
+                text += "\t" + modify + "\t";
+                const size_t count = Split(modify).size();
+                if (!StartsWith(row, "W_") || !count) text += "-";
+                else if (!have_steps) text += "?";
+                else {
+                    const std::vector<int>& open = steps[row];
+                    for (size_t k = 0; k < count; ++k)
+                        text += (k ? "," : "") + std::to_string(k < open.size() ? open[k] : -1);
+                }
+                text.push_back('\t');
+                if (!have_kinds) text += "?";
+                else {
+                    std::vector<int> who;
+                    for (const std::string& u : Split(users)) if (const auto at = kinds.find(u); at != kinds.end()) who.push_back(at->second);
+                    std::sort(who.begin(), who.end());
+                    who.erase(std::unique(who.begin(), who.end()), who.end());
+                    for (size_t k = 0; k < who.size(); ++k) text += (k ? "," : "") + std::to_string(who[k]);
+                }
+                return true;
+            });
+        auto plain = [&](const Table& t) {
+            return [&t, &c](int32_t entry, const std::string&, std::string& text) {
+                for (const Column* column : c) {
+                    text.push_back('\t');
+                    if (!Field(t, entry, *column, text)) return false;
+                }
+                return true;
+            };
+        };
+        if (const Table* t = tables[Item]; t && Columns(*t, {"UniqueId", "ItemNameLabel"}, c, problems[Item]))
+            Each(*t, Item, 'i', out, problems[Item], [](const std::string& r) { return IsGearRow(r) || StartsWith(r, "M_"); }, plain(*t));
+        if (const Table* t = tables[Materia]; t && Columns(*t, {"MateriaType", "LinkSrcFlag", "LinkDestFlag"}, c, problems[Materia]))
+            Each(*t, Materia, 'l', out, problems[Materia], [](const std::string& r) { return StartsWith(r, "M_"); }, plain(*t));
     }
 }
