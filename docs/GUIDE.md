@@ -112,13 +112,15 @@ the preview saying so and listing anything missing.
 - **reLink and retroFITS**: the Loadouts row comes after the FITS row. A loadout doesn't save or change the FIT.
 - A mod that adds sockets by changing the game's code instead of its tables isn't seen.
 - **Mods that put Zack or Sephiroth in the party** (Zack and Sephiroth Combat Fix): the other seven work as usual, with
-  that mod's sockets. Zack and Sephiroth have no loadouts of their own yet, and what they wear isn't taken.
+  that mod's sockets. Zack and Sephiroth have no loadouts of their own yet, and what they wear isn't taken. We
+  haven't tested with either of them in the party.
 - A loadout naming gear or Materia from a mod you've removed lists or refuses what's gone. One naming a weapon skill the
   game no longer has is refused.
 
 ## Known limits
 
-- Tested on the Epic Games and Steam versions 1.005 (Windows). Steam Deck (Proton) hasn't been tried.
+- 1.1.0 was tested on the Steam version 1.005 (Windows). Earlier versions were tested on Epic Games and Steam; 1.1.0
+  hasn't been run on Epic yet. Steam Deck (Proton) hasn't been tried.
 - Characters who aren't available at that point in the story are left out, after you agree in the preview.
 - Guests' Materia and gear (flashback characters) are never taken.
 - If another mod also adds a row to Materia & Equipment, the Loadouts row comes after it. When there are more rows

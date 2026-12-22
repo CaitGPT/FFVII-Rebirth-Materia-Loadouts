@@ -106,3 +106,22 @@ or without it.
 Steam 1.005 was tried on a bare player-style install: UE4SS, its 1.005 fix and this mod only. Every page action,
 sharing and pasting, applying, and the loadout name all worked. A save and reload couldn't be done there, because
 the Steam test account had no free test slot; on the Epic copy every apply was checked with a save and a reload.
+
+## 10. Beside other mods
+
+A player reported that saved loadouts came back incomplete, and then found the cause: another mod gives gear up to
+eight sockets, and ours worked from a copy of the game's original equipment tables. Version 1.1.0 reads the tables the
+game has loaded, so it sees what other mods changed. The reader is checked offline against the original files, where it
+has to give exactly the data we used to carry.
+
+Our own summoning mod puts summon materia in weapon and armour slots, which the first versions refused. They're now
+saved and applied like any other Materia. Without a mod that allows it, they're left out and the preview says so.
+
+Running beside reLink and retroFITS turned up two faults of ours. Our copy of RebirthUI started before reLink's, and
+only reLink's copy shows the outfit row, so that row went missing. The mod now waits for reLink's copy and joins it.
+Then, once the Loadouts page had been opened, reLink's own Mods page said there were no settings: RebirthUI keeps
+Materia orbs in full colour by standing in front of one game function for the rest of the session, and that page
+expects the game's own. The mod now steps out of the way when the page closes.
+
+On Steam, with those mods installed, moving through the characters and the rows stayed at 30 frames per second, with no
+frame over 50 ms.

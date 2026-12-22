@@ -15,6 +15,9 @@ accessory, for one character or several. Share a setup with another player as a 
   levels only, nothing else from your save.
 - It moves your real Materia and gear through the game's own functions. Nothing is created, copied or lost; a change
   that can't be made in full is refused and changes nothing.
+- It follows mods that change sockets, weapons or Materia, saves summon materia in weapon and armour slots (with
+  [OG Summoning Mechanics](https://www.nexusmods.com/finalfantasy7rebirth/mods/2646)), and works beside
+  [reLink](https://www.nexusmods.com/finalfantasy7rebirth/mods/2635) and retroFITS. See "Other mods" in the guide.
 
 We built this mod with Claude (Opus 5.5, in Claude Code), which also tested every build in the running game through
 our test harness; the channel owner set the design and the scope.
@@ -33,7 +36,7 @@ The Materia & Equipment row and page use [RebirthUI](https://github.com/CaitGPT/
 tag [v1.3.1](https://github.com/CaitGPT/RebirthUI/tree/v1.3.1). Nothing extra to install.
 
 1. Extract the release zip into your game folder (the one that contains `End`). It places the `MateriaLoadoutsNative`
-   and `MateriaLoadouts` folders in `End/Binaries/Win64/ue4ss/Mods/`.
+   and `MateriaLoadouts` folders in `End/Binaries/Win64/ue4ss/Mods/`, and the settings in `End/Mods/MateriaLoadouts/`.
 2. In `mods.txt` in that folder, add `MateriaLoadoutsNative : 1` and then `MateriaLoadouts : 1`, above the
    `Keybinds` line.
 
@@ -44,7 +47,8 @@ Saves made with the mod load fine after removing it: the mod only moves equipmen
 
 ## Known limits
 
-- Tested on the Epic Games and Steam versions 1.005 (Windows). Steam Deck (Proton) hasn't been tried.
+- 1.1.0 was tested on the Steam version 1.005 (Windows). Earlier versions were tested on Epic Games and Steam; 1.1.0
+  hasn't been run on Epic yet. Steam Deck (Proton) hasn't been tried.
 - Weapon skills in a shared code aren't applied (your own skill choices stay); loadouts you saved yourself restore them.
 - Characters who aren't available at that point in the story are left out, after you agree in the preview.
 - If another mod also adds a row to Materia & Equipment, the Loadouts row comes after it. When there are more rows

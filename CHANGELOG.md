@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 (not released yet)
+## 1.1.0
 
 - **Works with mods that change equipment.** Socket counts and links, who can use a weapon, and new gear and Materia
   are read from the tables the game has loaded, not from a copy of the vanilla ones. Loadouts no longer lose Materia
