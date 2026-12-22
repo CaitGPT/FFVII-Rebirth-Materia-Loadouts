@@ -203,7 +203,7 @@ namespace Ui
     void Connect()
     {
         if (!g_bell || g_api) return;
-        g_api = rui_connect(RUI_ABI_MAJOR, 2, "caitgpt.materia-loadouts", "1.0.0");
+        g_api = rui_connect(RUI_ABI_MAJOR, 2, "caitgpt.materia-loadouts", "1.1.0");
         if (!g_api) { g_status = std::string("off: RebirthUI: ") + rui_last_error(); return; }
         g_version = g_api->version ? g_api->version() : "";
         RuiRowSpec spec{};
@@ -224,14 +224,57 @@ namespace Ui
         g_status = "ok";
     }
 
+    // ---- beside reLink ----
+    // reLink (https://github.com/SkylerWallace/reLink) carries its own copy of RebirthUI, and only that copy can show
+    // retroFITS's FITS row. Whichever copy starts first runs the screen for every mod. Ours starts as the game loads and
+    // reLink's at the title menu, so with reLink here ours waits for it and joins it; started first, it took the FITS
+    // row away (seen in game, 2026-12-22). The title comes before any Materia & Equipment, so the row is never late.
+    // Without reLink nothing waits. If reLink's copy hasn't started after HostWait, ours starts by itself.
+    constexpr int HostPollMs = 250, HostWaitMs = 300000;
+
+    bool RelinkLoaded()
+    {
+        HMODULE modules[1024];
+        DWORD bytes = 0;
+        if (!K32EnumProcessModules(GetCurrentProcess(), modules, sizeof modules, &bytes)) return false;
+        const size_t count = std::min<size_t>(bytes / sizeof(HMODULE), std::size(modules));
+        for (size_t i = 0; i < count; ++i)
+            if (GetProcAddress(modules[i], "RF_GetUI")) return true;     // its documented interface
+        return false;
+    }
+
+    // Some copy of RebirthUI has made the shared registry. It does that and starts under one named lock, which our
+    // own join waits for, so by the time we are in, that copy runs.
+    bool RegistryMade()
+    {
+        wchar_t name[96];
+        swprintf_s(name, L"Local\\RebirthUI%u.Registry.%lu", unsigned(RUI_ABI_MAJOR), GetCurrentProcessId());   // as rui_connect.cpp names it
+        HANDLE mapping = OpenFileMappingW(FILE_MAP_READ, FALSE, name);
+        if (mapping) CloseHandle(mapping);
+        return mapping != nullptr;
+    }
+
+    void JoinRelink()
+    {
+        for (int waited = 0; waited < HostWaitMs && !RegistryMade(); waited += HostPollMs) Sleep(HostPollMs);
+        Connect();
+    }
+
     // ---- Lua ----
     // MateriaLoadoutsNativeUiStart([header]) -> as MateriaLoadoutsNativeUiStatus, after joining RebirthUI and adding the
-    // row. header: the row's header (UTF-8); without one, "Loadouts".
+    // row; "waiting" when reLink's copy goes first (JoinRelink). header: the row's header (UTF-8); without one, "Loadouts".
     int LuaStatus(const RC::LuaMadeSimple::Lua& lua);
     int LuaStart(const RC::LuaMadeSimple::Lua& lua)
     {
         const std::wstring header = Wide(Take(lua));
         if (!header.empty()) g_header = header.size() > 47 ? header.substr(0, 47) : header;
+        if (!g_bell || g_api || g_status == "waiting") return LuaStatus(lua);
+        if (RelinkLoaded() && !RegistryMade()) {
+            g_status = "waiting";
+            const int results = LuaStatus(lua);          // before the thread can change them
+            std::thread(JoinRelink).detach();
+            return results;
+        }
         Connect();
         return LuaStatus(lua);
     }

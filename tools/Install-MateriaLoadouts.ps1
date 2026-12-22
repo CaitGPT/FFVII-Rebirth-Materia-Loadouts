@@ -7,7 +7,7 @@ param(
 )
 # Installs Materia Loadouts (Lua) and Materia Loadouts Native (C++) into a game's UE4SS Mods folder.
 #   -Mode Install   copies both, adds their mods.txt lines above "Keybinds : 1" (native first), backs mods.txt up first
-#   -Mode Uninstall removes both folders and lines (mods.txt backed up first)
+#   -Mode Uninstall removes the folders and lines (mods.txt backed up first)
 #   -Mode Status    shows what is installed and the hashes
 #   -Dev            also writes dev.txt (dev probes; never for a release)
 # The game must be closed for Install/Uninstall (UE4SS hot reload crashes this game).
@@ -17,6 +17,7 @@ $mods = Join-Path $Game 'End\Binaries\Win64\ue4ss\Mods'
 $modsTxt = Join-Path $mods 'mods.txt'
 $lua = Join-Path $mods 'MateriaLoadouts'
 $cpp = Join-Path $mods 'MateriaLoadoutsNative'
+$settings = Join-Path $Game 'End\Mods\MateriaLoadouts'     # the settings and reLink's page for them
 
 function Save-ModsTxt {
     New-Item -ItemType Directory -Force $Backup | Out-Null
@@ -37,6 +38,10 @@ switch ($Mode) {
         Get-ChildItem -LiteralPath (Join-Path $repo 'ue4ss\MateriaLoadouts\Scripts') -Filter *.lua |
             Copy-Item -Destination (Join-Path $lua 'Scripts') -Force
         Copy-Item -LiteralPath $NativeDll (Join-Path $cpp 'dlls\main.dll') -Force
+        New-Item -ItemType Directory -Force $settings | Out-Null
+        Copy-Item -LiteralPath (Join-Path $repo 'relink\MateriaLoadouts\reFramework.json') $settings -Force
+        $ini = Join-Path $settings 'MateriaLoadouts.ini'
+        if (-not (Test-Path -LiteralPath $ini)) { Copy-Item -LiteralPath (Join-Path $repo 'relink\MateriaLoadouts\MateriaLoadouts.ini') $ini }
         $devFile = Join-Path $lua 'dev.txt'
         if ($Dev) { Set-Content -LiteralPath $devFile -Value 'dev' -Encoding ascii } elseif (Test-Path $devFile) { Remove-Item $devFile }
         $lines = @(Get-Content -LiteralPath $modsTxt | Where-Object { $_ -notmatch '^\s*MateriaLoadouts(Native)?\s*:' })
@@ -51,7 +56,7 @@ switch ($Mode) {
     }
     'Uninstall' {
         Save-ModsTxt
-        foreach ($d in $lua, $cpp) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force } }
+        foreach ($d in $lua, $cpp, $settings) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force } }
         Write-Lines @(Get-Content -LiteralPath $modsTxt | Where-Object { $_ -notmatch '^\s*MateriaLoadouts(Native)?\s*:' })
         'uninstalled'
     }

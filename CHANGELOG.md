@@ -8,6 +8,10 @@
 - **Summon materia in weapon and armour slots** (with OG Summoning Mechanics, or a save that already has one there) are
   saved and applied. Without such a mod they're left out and the preview says so, instead of the whole loadout being
   refused.
+- **Works beside reLink and retroFITS.** With reLink installed its copy of RebirthUI runs the screen and ours joins it,
+  so retroFITS's FITS row and the Loadouts row both show. 1.0.3 started first and the FITS row went missing.
+- **Settings**, in `End/Mods/MateriaLoadouts/MateriaLoadouts.ini` or in reLink's Options > Mods: turn the row off, hide
+  the name on the gear curve, and choose if loadouts may put summon materia in weapon and armour slots.
 - Saving says which Materia was left out when one sits in a socket the game doesn't show.
 - **Zack's and Sephiroth's gear is never handed out.** The armour and accessories they wear come out of the same stock
   as yours; a loadout or code could count them as free. This also applies without other mods.

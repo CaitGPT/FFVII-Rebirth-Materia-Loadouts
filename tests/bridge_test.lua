@@ -188,4 +188,16 @@ assert(ui.panel_text("Chocobo & Moogle Lv 1\nTaken:\n  Cloud\nTifa can't use Bus
        "Chocobo & Moogle Lv 1\nTaken:\n  Cloud\nTifa can't use Buster Sword, the current weapon stays.")
 assert(ui.panel_text("a; b & c") == "a; b & c", "a ';' before the '&' stays")
 assert(ui.panel_text("no ampersand; here") == "no ampersand; here")
+
+-- Beside reLink the helper adds the row later: start says it waits, and the first ring says how it went, once.
+local relink_logs, relink_status = {}, "not started"
+MateriaLoadoutsNativeUiStatus = function() return relink_status, relink_status == "ok" and "1.3.2 (from reframework.ui)" or "", 0, 0 end
+MateriaLoadoutsNativeUiStart = function() relink_status = "waiting"; return "waiting", "", 0, 0 end
+ui.start({ log = function(l) relink_logs[#relink_logs + 1] = l end, dev = false, native = { status = "ok" } })
+assert(#relink_logs == 1 and relink_logs[1]:find("waiting for reLink", 1, true), table.concat(relink_logs, "; "))
+relink_status = "ok"
+push("refresh", 2); ring(); push("refresh", 2); ring()
+local on = 0
+for _, l in ipairs(relink_logs) do if l:find("Loadouts row on (RebirthUI 1.3.2", 1, true) then on = on + 1 end end
+assert(on == 1, table.concat(relink_logs, "; "))
 print("bridge_test: ok")

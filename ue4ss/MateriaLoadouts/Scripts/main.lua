@@ -39,6 +39,18 @@ local share = require("ml_share")
 local tables_lib = require("ml_tables")
 local links = require("ml_links")
 
+local settings_lib = require("ml_settings")
+local settings = (function()
+    local path = settings_lib.path(MOD_DIR)
+    local f = path and io.open(path, "rb")
+    local text = f and f:read(65536)
+    if f then f:close() end
+    local s = settings_lib.parse(text)
+    log(string.format("settings (%s): Loadouts %s, on the gear list %s, summons in normal slots %s", text and "file" or "defaults",
+        s.enabled and "on" or "off", s.gear_chain and "yes" or "no", s.summons))
+    return s
+end)()
+
 -- The native helper -------------------------------------------------------------------------------------------------
 local native = {
     present = type(MateriaLoadoutsNativeStatus) == "function",
@@ -61,26 +73,35 @@ end)()
 -- Socket counts, who can use what, and the items and Materia there are come from the tables the game has loaded, so
 -- other mods' changes count (issue 903). Read once, at the first look at the party (a hook in Materia & Equipment); the
 -- built-in vanilla copy stays for whatever can't be read.
+-- They're read on the helper's own thread (tens of ms the first time); until they are, native.tables_pending is true and
+-- the built-in data answers. native.tables_changed counts the reads that changed anything, so a row can be drawn again.
 local table_tries = 0
+native.tables_pending, native.tables_changed = false, 0
 local function load_tables()
     if table_tries >= 3 or type(MateriaLoadoutsNativeTables) ~= "function" then return end
+    local ok, status, text, notes, complete = pcall(MateriaLoadoutsNativeTables)
+    native.tables_pending = ok and status == "pending"
+    if native.tables_pending then return end
     table_tries = table_tries + 1
-    local ok, text, notes, complete = pcall(MateriaLoadoutsNativeTables)
-    if not ok or not text then
-        log("tables: not read, using the built-in vanilla data: " .. tostring(ok and notes or text))
+    if not ok or status ~= "read" then
+        log("tables: not read, using the built-in vanilla data: " .. tostring(ok and notes or status))
         return
     end
     local start = os.clock()
     local applied, taken = pcall(tables_lib.apply, data, links, text)
     if complete then table_tries = 3 end      -- done; otherwise the next look tries again
+    if text ~= "" then native.tables_changed = native.tables_changed + 1 end
     log(string.format("tables: %s; %s; Lua %.1f ms", tostring(notes),
         applied and string.format("took %d equipment, %d item, %d Materia rows", taken.equipment, taken.items, taken.links)
         or ("not used: " .. tostring(taken)), (os.clock() - start) * 1000))
 end
+native.load_tables = load_tables
 
 local function parse(text)
     local state, problem = model.parse(text)
-    if state and type(MateriaLoadoutsNativeSummonsAnywhere) == "function" then
+    if state and settings.summons ~= "Automatic" then
+        state.summons_anywhere, state.summons_never = settings.summons == "Always", settings.summons == "Never"
+    elseif state and type(MateriaLoadoutsNativeSummonsAnywhere) == "function" then
         state.summons_anywhere = MateriaLoadoutsNativeSummonsAnywhere() == true
     end
     return state, problem
@@ -170,7 +191,7 @@ do
 end
 
 -- Shared with the UI and the dev probe.
-local ctx = { log = log, dev = DEV, native = native, model = model, store = store, store_lib = store_lib,
+local ctx = { log = log, settings = settings, dev = DEV, native = native, model = model, store = store, store_lib = store_lib,
               share = share, data = data,
               save_store = save_store, mod_dir = MOD_DIR, start_language = start_language,
               remembered_language = remembered_language, save_language = save_language }

@@ -6,7 +6,8 @@ Needs UE4SS 3.0.1 for FF7 Rebirth.
 
 The Materia & Equipment row and page use RebirthUI 1.3.1 (MIT), built in: github.com/CaitGPT/RebirthUI, tag v1.3.1. Nothing extra to install.
 
-1. Copy the `MateriaLoadoutsNative` and `MateriaLoadouts` folders into `End/Binaries/Win64/ue4ss/Mods/`.
+1. Extract the zip into your game folder (the one that contains `End`). It places the `MateriaLoadoutsNative` and
+   `MateriaLoadouts` folders in `End/Binaries/Win64/ue4ss/Mods/`, and the settings in `End/Mods/MateriaLoadouts/`.
 2. In `mods.txt` in that folder, add these two lines above the `Keybinds` line, in this order:
 
    ```
@@ -14,8 +15,20 @@ The Materia & Equipment row and page use RebirthUI 1.3.1 (MIT), built in: github
    MateriaLoadouts : 1
    ```
 
-To remove it, delete both folders and both lines. Your saves don't need the mod: equipment it changed loads as it is.
+To remove it, delete the three folders and both lines. Your saves don't need the mod: equipment it changed loads as it is.
 Your loadouts are kept in `%LOCALAPPDATA%\MateriaLoadouts\loadouts.txt` (with a `.bak` of the previous version).
+
+## Settings
+
+In `End/Mods/MateriaLoadouts/MateriaLoadouts.ini`, or with [reLink](https://www.nexusmods.com/finalfantasy7rebirth/mods/2635)
+in the game under Options > Mods > Materia Loadouts. A change takes effect the next time you start the game.
+
+- `Enabled`: show Loadouts in Materia & Equipment. Your saved loadouts are kept when it's off.
+- `ShowOnGearList`: also show the loadout's name beside the character.
+- `SummonsInNormalSlots`: `Automatic` (when another mod allows it), `Always` or `Never`.
+
+Installing an update puts the defaults back. Keep the file there if you use reLink: reLink 2.1.0 closes the game at
+start-up when it's missing.
 
 ## Use
 
@@ -96,6 +109,7 @@ the preview saying so and listing anything missing.
   game doesn't show and so wasn't saved.
 - **Summon materia in weapon and armour slots** (our OG Summoning Mechanics): saved and applied like any other Materia.
   Without a mod that allows it, a loadout or code with one there leaves it out and says so.
+- **reLink and retroFITS**: the Loadouts row comes after the FITS row. A loadout doesn't save or change the FIT.
 - A mod that adds sockets by changing the game's code instead of its tables isn't seen.
 - **Mods that put Zack or Sephiroth in the party** (Zack and Sephiroth Combat Fix): the other seven work as usual, with
   that mod's sockets. Zack and Sephiroth have no loadouts of their own yet, and what they wear isn't taken.

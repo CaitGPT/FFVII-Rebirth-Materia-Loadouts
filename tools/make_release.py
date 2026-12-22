@@ -7,12 +7,14 @@ is published. Prints the zip's hash and contents.
 the last game turn tested), so a zip never holds untested code.
 
 Contents: the native helper (End/Binaries/Win64/ue4ss/Mods/MateriaLoadoutsNative/dlls/main.dll), the Lua scripts
-(.../Mods/MateriaLoadouts/Scripts/*.lua, no dev files), README, LICENSE, RebirthUI's LICENSE and CHANGELOG. The player adds the two mods.txt
+(.../Mods/MateriaLoadouts/Scripts/*.lua, no dev files), the settings and reLink's page
+(End/Mods/MateriaLoadouts), README, LICENSE, RebirthUI's LICENSE and CHANGELOG. The player adds the two mods.txt
 lines (README).
 """
 from __future__ import annotations
 
 import hashlib
+import json
 import pathlib
 import sys
 import zipfile
@@ -41,6 +43,12 @@ def main() -> int:
         if (GAME_MODS / "MateriaLoadouts/dev.txt").exists():
             raise SystemExit("the installed copy is a dev install: test a release install")
         print("every file matches the installed, tested copy")
+    # reLink's page and the settings, read by the mod with or without reLink (End/Mods/MateriaLoadouts)
+    for name in ("reFramework.json", "MateriaLoadouts.ini"):
+        files.append((ROOT / "relink/MateriaLoadouts" / name, f"End/Mods/MateriaLoadouts/{name}"))
+    page = json.loads((ROOT / "relink/MateriaLoadouts/reFramework.json").read_text(encoding="utf-8"))
+    if page["version"] != version:
+        raise SystemExit(f"reFramework.json says {page['version']}, not {version}")
     out = ROOT / "build" / "release" / f"MateriaLoadouts-v{version}.zip"
     out.parent.mkdir(parents=True, exist_ok=True)
     readme = (ROOT / "docs" / "GUIDE.md").read_text(encoding="utf-8").replace("\r\n", "\n").replace("\n", "\r\n")

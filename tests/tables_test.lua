@@ -149,6 +149,12 @@ do
     -- it is captured and re-applied; without the mod flag the save itself shows one, so it stays
     s.summons_anywhere = false
     assert(model.summon_sockets(s))
+    -- the setting Never leaves them out even then, and even with a mod that allows them
+    s.summons_never, s.summons_anywhere = true, true
+    assert(not model.summon_sockets(s))
+    p = model.plan(s, L, names, {})
+    assert(not p.ok or said(p.notes, "only a mod"), "Never: left out")
+    s.summons_never, s.summons_anywhere = nil, false
     local again = model.capture(s, { 0 }, "again")
     assert(again.entries[1].sockets.weapon[1].copy == x)
     p = model.plan(s, again, names, {})

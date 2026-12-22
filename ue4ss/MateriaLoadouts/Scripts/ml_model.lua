@@ -75,6 +75,7 @@ end
 -- its menus never offer it, so the mod only does it for a player who can already: a mod that allows it is installed
 -- (state.summons_anywhere, set from the helper: OG Summoning Mechanics), or this save already has one in such a socket.
 function M.summon_sockets(state)
+    if state.summons_never then return false end      -- the player's setting (ml_settings.lua)
     if state.summons_anywhere then return true end
     for m = 0, M.MEMBERS - 1 do
         for _, row in ipairs(M.ROWS) do

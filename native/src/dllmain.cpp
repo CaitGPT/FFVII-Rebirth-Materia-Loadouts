@@ -16,6 +16,7 @@
 // Every game call and memory access is SEH-guarded.
 #include <Windows.h>
 #include <TlHelp32.h>
+#include <Psapi.h>
 #include <Mod/CppUserModBase.hpp>
 #include <LuaMadeSimple/LuaMadeSimple.hpp>
 #include <Unreal/UObjectGlobals.hpp>
@@ -23,6 +24,7 @@
 #include <Unreal/UFunction.hpp>
 #include <Unreal/UFunctionStructs.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -90,6 +92,12 @@ namespace MateriaLoadoutsNative
         std::string file_status{"none"};
         // Whether summon materia may go in normal slots (summon_mod.hpp), looked up again on the same thread.
         bool summons_anywhere{}, summons_known{}, summons_check{};
+        // The game's equipment tables (tables_game.hpp), read on the same thread.
+        enum class TablesState { None, Wanted, Reading, Read };
+        TablesState tables{TablesState::None};
+        Tables::Assets tables_at{};
+        bool tables_ok{}, tables_complete{};
+        std::string tables_text, tables_notes;
     };
     State* g{};
 
@@ -743,7 +751,25 @@ namespace MateriaLoadoutsNative
             std::pair<std::wstring, std::string> job;
             {
                 std::unique_lock lock(g->file_mutex);
-                g->file_wake.wait(lock, [] { return !g->file_queue.empty() || g->summons_check; });
+                g->file_wake.wait(lock, [] { return !g->file_queue.empty() || g->summons_check || g->tables == State::TablesState::Wanted; });
+                if (g->tables == State::TablesState::Wanted) {
+                    g->tables = State::TablesState::Reading;
+                    const Tables::Assets at = g->tables_at;
+                    lock.unlock();
+                    std::string text, notes;
+                    bool complete = false;
+                    const auto start = std::chrono::steady_clock::now();
+                    const bool ok = Tables::ReadGame(at, text, notes, complete);
+                    const auto us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count();
+                    notes += "; read in " + std::to_string(us) + " us on the helper's thread";
+                    lock.lock();
+                    g->tables_text = std::move(text);
+                    g->tables_notes += notes;
+                    g->tables_ok = ok;
+                    g->tables_complete = complete;
+                    g->tables = State::TablesState::Read;
+                    continue;
+                }
                 if (g->summons_check) {
                     lock.unlock();
                     const bool allowed = SummonsAllowed();
@@ -990,23 +1016,34 @@ namespace MateriaLoadoutsNative
         return 2;
     }
 
-    // MateriaLoadoutsNativeTables() -> the rows of the loaded game tables that aren't vanilla's, as text lines
-    // (tables.hpp; empty when nothing was changed), a line for the log, and whether all five tables came through. The
-    // text is nil when none could be read. Once per session, from a hook on the game thread.
+    // MateriaLoadoutsNativeTables() -> "pending" while the helper's thread reads the loaded game tables (the first call,
+    // on the game thread, finds them and starts it), then once: "read" or "failed", the rows that aren't vanilla's as
+    // text lines (tables.hpp; empty when nothing was changed), a line for the log, and whether all five tables came
+    // through. A call after that starts again.
     int LuaTables(const RC::LuaMadeSimple::Lua& lua)
     {
-        std::lock_guard guard(g->mutex);
-        std::string out, notes;
-        bool complete = false;
-        const auto start = std::chrono::steady_clock::now();
-        const bool ok = Tables::ReadGame(out, notes, complete);
-        const auto us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count();
-        notes += "; native " + std::to_string(us) + " us";
-        if (ok) lua.set_string(out);
-        else lua.set_nil();
-        lua.set_string(notes);
-        lua.set_bool(ok && complete);
-        return 3;
+        std::unique_lock lock(g->file_mutex);
+        if (g->tables == State::TablesState::Read) {
+            g->tables = State::TablesState::None;
+            lua.set_string(g->tables_ok ? "read" : "failed");
+            lua.set_string(g->tables_text);
+            lua.set_string(g->tables_notes);
+            lua.set_bool(g->tables_ok && g->tables_complete);
+            return 4;
+        }
+        if (g->tables == State::TablesState::None) {
+            lock.unlock();
+            const auto start = std::chrono::steady_clock::now();
+            const Tables::Assets at = Tables::FindAssets();
+            const auto us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count();
+            lock.lock();
+            g->tables_at = at;
+            g->tables_notes = "found in " + std::to_string(us) + " us, " + std::to_string(at.looked) + " objects: ";
+            g->tables = State::TablesState::Wanted;
+            g->file_wake.notify_one();
+        }
+        lua.set_string("pending");
+        return 1;
     }
 
     // MateriaLoadoutsNativeSummonsAnywhere() -> true when an installed mod lets summon materia go in weapon and armour

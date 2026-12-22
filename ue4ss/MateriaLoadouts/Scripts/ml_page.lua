@@ -272,7 +272,7 @@ function M.preview(state, plan, report, names, opts)
         for _, g in ipairs(b.gear) do add(g, 1) end
         -- Someone the loadout only takes from: a count, as before (their rows would repeat "Taken from" below).
         local only_loses = plan.rewritten and not plan.rewritten[m] and not b.incoming
-        if only_loses then add(T("materia_removed", { n = b.out or 0 }), 1) end
+        if only_loses and (b.out or 0) > 0 then add(T("materia_removed", { n = b.out or 0 }), 1) end
         for _, row in ipairs({ "weapon", "armor" }) do
             if b.rows[row] and not only_loses then
                 local t = sockets_after(m)[row]

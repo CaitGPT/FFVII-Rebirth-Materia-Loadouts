@@ -1,0 +1,15 @@
+{
+  "schema": 2,
+  "id": "caitgpt.materiaLoadouts",
+  "name": "Materia Loadouts",
+  "description": "Save and switch setups of gear and Materia in Materia & Equipment.",
+  "version": "1.1.0",
+  "author": "CaitGPT",
+  "icon": "materia",
+  "config": { "file": "MateriaLoadouts.ini", "section": "Loadouts" },
+  "settings": [
+    { "id": "enabled", "key": "Enabled", "label": "Loadouts", "help": "Show Loadouts in Materia & Equipment. Your saved loadouts are kept when this is off.", "default": true, "apply": "restart" },
+    { "id": "showOnGearList", "key": "ShowOnGearList", "label": "Loadout Beside the Character", "help": "Also show the loadout's name under the weapon, armor and accessory beside the character.", "default": true, "apply": "restart", "visibleWhen": { "enabled": true } },
+    { "id": "summonsInNormalSlots", "key": "SummonsInNormalSlots", "label": "Summon Materia in Normal Slots", "help": "Let loadouts put summon materia in weapon and armor slots. Automatic: when another mod allows it.", "choices": ["Automatic", "Always", "Never"], "default": "Automatic", "apply": "restart", "visibleWhen": { "enabled": true } }
+  ]
+}

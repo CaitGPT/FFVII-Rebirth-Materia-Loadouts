@@ -117,13 +117,17 @@ end
 function M.update_row(pos, m)
     if not (M.controller and pos) then return end
     m = m or character(pos)
+    local native = M.ctx and M.ctx.native
     local print_now = M.member_print(m)
     local text = M.row_names[m]
     if not (text and print_now and print_now == M.row_prints[m]) then
         local t0 = os.clock()
         local ok, name = pcall(function() return M.controller:equipped(m) end)
         text = M.row_label(ok and name or nil)
-        M.row_names[m], M.row_prints[m] = text, print_now
+        -- a name worked out before the game's tables came in may be wrong: not kept, and drawn again when they're here
+        local early = native and native.tables_pending
+        M.row_names[m], M.row_prints[m] = text, not early and print_now or nil
+        if early then M.row_early = { pos = pos, m = m } end
         M.remember_language()
         local ms = (os.clock() - t0) * 1000
         if ms > 8 or not ok then log(string.format("row: %s for member %d (%.1f ms)%s", text, m, ms, ok and "" or (" failed: " .. tostring(name)))) end
@@ -132,12 +136,23 @@ function M.update_row(pos, m)
     M.update_chain(pos, text)
 end
 
+-- At every ring: the row that was drawn before the game's tables were read, once they are.
+function M.redraw_early()
+    local early, native = M.row_early, M.ctx and M.ctx.native
+    if not (early and native and native.load_tables) then return end
+    native.load_tables()
+    if native.tables_pending then return end
+    M.row_early = nil
+    if native.tables_changed > 0 then M.update_row(early.pos, early.m) end
+end
+
 -- The loadout's entry on the gear chain, after weapon, armour and accessory (and any outfit another mod adds): the
 -- row's name, or "No loadout" (the chain has no title beside it). Sent only when it changes for that place: each send
 -- makes the framework repaint the chain.
 M.chain_sent = {}
 function M.update_chain(pos, text)
     if not (MateriaLoadoutsNativeUiChain and pos) then return end
+    if M.ctx and M.ctx.settings and not M.ctx.settings.gear_chain then return end
     local line = (text == ml_text.t("row_none")) and ml_text.t("chain_none") or text
     if M.chain_sent[pos] == line then return end
     local ok, r = pcall(MateriaLoadoutsNativeUiChain, pos, line)
@@ -417,10 +432,22 @@ function M.drain()
     end
 end
 
+-- Beside reLink the row is added later, at the title menu (native/src/ui_bridge.hpp, JoinRelink): say how once.
+function M.joined()
+    if not M.joining then return end
+    M.joining = nil
+    local status, version = MateriaLoadoutsNativeUiStatus()
+    log("Loadouts row " .. (status == "ok" and "on" or tostring(status)) .. " (RebirthUI " .. tostring(version) .. ")")
+end
+
 function M.start(ctx)
     M.ctx = ctx
     if type(MateriaLoadoutsNativeUiStatus) ~= "function" then
         log("Loadouts row off: the native helper isn't installed")
+        return
+    end
+    if ctx.settings and not ctx.settings.enabled then
+        log("Loadouts row off: switched off in the settings")
         return
     end
     local status = MateriaLoadoutsNativeUiStatus()
@@ -435,6 +462,7 @@ function M.start(ctx)
     MateriaLoadoutsNativeUiSwallow(M.SWALLOW_KEYS)
     local ok, err = pcall(RegisterHook, M.BELL_HOOK, function(self, a)
         if param(a) ~= M.BELL then return end
+        M.joined()
         local window = param(self)
         if valid(window) then M.window = window end
         -- the game calls this on its game thread; the helper checks (the loader's thread state) and records it
@@ -443,6 +471,7 @@ function M.start(ctx)
             if not M.thread_marked then log("the bell rang off the game thread") end
         end
         M.drain()
+        M.redraw_early()
         if ctx.dev_poll then ctx.dev_poll() end
         if M.thread_marked and M.jobs[1] then run_step() end
     end)
@@ -453,6 +482,11 @@ function M.start(ctx)
     -- the row exists only now that something answers it
     local version
     status, version = MateriaLoadoutsNativeUiStart(ml_text.header_for(ctx.start_language))
+    if status == "waiting" then
+        M.joining = true       -- logged at the first ring (M.joined)
+        log("Loadouts row: waiting for reLink's menu, which runs the screen")
+        return
+    end
     if status ~= "ok" then log("Loadouts row off: " .. tostring(status)); return end
     log("Loadouts row on (RebirthUI " .. tostring(version) .. ")")
 end
