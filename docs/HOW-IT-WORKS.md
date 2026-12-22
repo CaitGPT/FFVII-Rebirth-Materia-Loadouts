@@ -97,6 +97,10 @@ game under Proton). Nothing runs while the screen is closed: no loop and no poll
 - Beside reLink: reLink carries its own copy of RebirthUI, and only that one shows retroFITS's FITS row. The copy that
   starts first runs the screen, so when a loaded module exports `RF_GetUI` the helper waits on a thread of its own until
   RebirthUI's shared registry exists (reLink makes it at the title menu), then joins (`native/src/ui_bridge.hpp`).
+- RebirthUI keeps the Materia orbs on a page in full colour with a filter in `UserWidget:SetColorAndOpacity`'s native
+  pointer, for the rest of the session. reLink 2.1.0's Mods page wants the game's own pointer there and otherwise says
+  "No mod settings available", so the helper takes the filter out when the Loadouts page closes and puts it back when
+  it opens. It does that only for a filter that sits in reLink's module.
 - The list reuses its cells when it scrolls. What the mod changes on its row's cell (the icon images shown, the
   counter and lock hidden) is recorded per cell, and put back before the game sets that cell up for another row.
 - If another mod already holds the window's key handler slot, the helper goes in front of it and passes it every key

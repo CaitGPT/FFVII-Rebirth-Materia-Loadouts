@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 (not released yet)
 
 - **Works with mods that change equipment.** Socket counts and links, who can use a weapon, and new gear and Materia
   are read from the tables the game has loaded, not from a copy of the vanilla ones. Loadouts no longer lose Materia
@@ -10,6 +10,7 @@
   refused.
 - **Works beside reLink and retroFITS.** With reLink installed its copy of RebirthUI runs the screen and ours joins it,
   so retroFITS's FITS row and the Loadouts row both show. 1.0.3 started first and the FITS row went missing.
+  reLink's Options > Mods also stays usable after the Loadouts page has been open.
 - **Settings**, in `End/Mods/MateriaLoadouts/MateriaLoadouts.ini` or in reLink's Options > Mods: turn the row off, hide
   the name on the gear curve, and choose if loadouts may put summon materia in weapon and armour slots.
 - Saving says which Materia was left out when one sits in a socket the game doesn't show.

@@ -54,6 +54,38 @@ namespace Ui
         g_bell_original(context, stack, result);
     }
 
+    // ---- beside reLink: the game's colour setter ----
+    // RebirthUI keeps the Materia orbs of a page in full colour with a filter in UserWidget:SetColorAndOpacity's native
+    // pointer, and leaves it there. reLink (2.1.0) opens its Mods page only while that pointer is the game's own: after
+    // one look at the Loadouts page it said "No mod settings available" until a restart (seen in game, 2026-12-22). So
+    // with reLink's copy running the screen, the filter is in only while the page is open. Game thread only.
+    constexpr const wchar_t* ColorPath = L"/Script/UMG.UserWidget:SetColorAndOpacity";
+    RC::Unreal::UFunction* g_color{};
+    RC::Unreal::UnrealScriptFunction g_color_game{};      // read at start-up, before anything draws
+    RC::Unreal::UnrealScriptFunction g_color_filter{};
+
+    bool FromRelink(const void* code)
+    {
+        HMODULE module = nullptr;
+        return GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                  static_cast<LPCWSTR>(code), &module) && GetProcAddress(module, "RF_GetUI");
+    }
+    void ColorFilterOut()
+    {
+        if (!g_color || !g_color_game) return;
+        const auto now = g_color->GetFuncPtr();
+        if (now == g_color_game) return;
+        if (now != g_color_filter) {
+            if (!FromRelink(reinterpret_cast<const void*>(now))) return;      // another mod's hook, or no reLink: left alone
+            g_color_filter = now;
+        }
+        g_color->SetFuncPtr(g_color_game);
+    }
+    void ColorFilterIn()
+    {
+        if (g_color && g_color_filter && g_color->GetFuncPtr() == g_color_game) g_color->SetFuncPtr(g_color_filter);
+    }
+
     // At start-up, before any Lua hook: UE4SS wraps whatever pointer it finds, so the Lua pre-hook still sees the call.
     void InstallBell()
     {
@@ -63,6 +95,8 @@ namespace Ui
         g_bell_original = g_bell->GetFuncPtr();
         if (!g_bell_original) { g_status = "off: OnMemberListPressedItem has no native pointer"; g_bell = nullptr; return; }
         g_bell->SetFuncPtr(&BellThunk);
+        g_color = RC::Unreal::UObjectGlobals::StaticFindObject<RC::Unreal::UFunction*>(nullptr, nullptr, ColorPath);
+        if (g_color) g_color_game = g_color->GetFuncPtr();
     }
 
     bool CallBell(RC::Unreal::UObject* window)
@@ -150,6 +184,7 @@ namespace Ui
     void PageClose(void*, RuiPage page)
     {
         if (page == g_page) g_page = 0;
+        ColorFilterOut();
         Push("close");
         Ring();
     }
@@ -168,6 +203,7 @@ namespace Ui
         cb.on_member = PageMember;
         cb.on_close = PageClose;
         RuiPage page{};
+        ColorFilterIn();
         const RuiResult r = g_api->open_page(row, 0, &cb, &page);
         if (r != RUI_OK) {
             Note("open_page refused (" + std::to_string(int(r)) + ")");
